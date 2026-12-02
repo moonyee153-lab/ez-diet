@@ -167,10 +167,12 @@ const run = async f => { try { await f() } catch (err) { console.error(err); toa
 // ---------- 시트 (아래에서 올라오는 창) ----------
 let closeTimer
 const sheetOpen = () => !!$('#sheet .panel') && !$('#sheet').classList.contains('closing')
+let sheetSeq = 0
 function sheet(html, tall) {
   clearTimeout(closeTimer)
-  const el = $('#sheet'), wasOpen = sheetOpen()
+  const el = $('#sheet'), wasOpen = sheetOpen(), seq = ++sheetSeq
   const paint = () => {
+    if (seq !== sheetSeq) return
     el.classList.remove('closing')
     el.innerHTML = `<div class="backdrop" data-a="close" ${wasOpen ? 'style="animation:none"' : ''}></div><div class="panel ${tall ? 'tall' : ''} ${wasOpen ? 'still' : ''}" role="dialog" aria-modal="true">${html}</div>`
     settleSegs(el)
@@ -511,17 +513,17 @@ function heroNote(v) {
 const saveLabel = v => `${v}kg${entryOf(S.me, today())?.weight != null ? '으로 고치기' : ' 기록하기'}`
 // 햅틱: 안드로이드는 진동 API, 아이폰(iOS 18+)은 스위치 체크박스를 누를 때 나는 시스템 햅틱을 빌려 써요.
 // shortcut: iOS 웹은 햅틱 세기를 정할 수 없어서 늘 같은 '톡' 한 번이에요. 더 센 진동은 네이티브 앱에서만 가능해요.
-let hapticEl
+// iOS 18+는 스위치 체크박스를 누를 때 나는 시스템 햅틱을 빌려 써요(매번 새로 만들어 누르고 지워야 해요).
+// shortcut: iOS 웹은 손가락 동작(탭·손 뗌) 안에서만 햅틱이 확실히 나고 세기도 못 정해요. 드래그 중 매 눈금은 시스템이 막을 수 있어요.
 function haptic(strong) {
-  if (navigator.vibrate) return navigator.userActivation?.hasBeenActive !== false && navigator.vibrate(strong ? 35 : 15)
-  if (!hapticEl) {
-    hapticEl = document.createElement('label')
-    hapticEl.setAttribute('aria-hidden', 'true')
-    hapticEl.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none'
-    hapticEl.innerHTML = '<input type="checkbox" switch tabindex="-1">'
-    document.body.append(hapticEl)
-  }
-  hapticEl.click()
+  if (navigator.vibrate) { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate(strong ? 35 : 15); return }
+  const l = document.createElement('label')
+  l.setAttribute('aria-hidden', 'true')
+  l.style.display = 'none'
+  l.innerHTML = '<input type="checkbox" switch>'
+  document.head.append(l)
+  l.click()
+  l.remove()
 }
 function initRuler() {
   const r = $('#ruler')
@@ -531,6 +533,7 @@ function initRuler() {
   r.scrollLeft = Math.round((+r.dataset.v - S.ruler.lo) * 10) * TICK
   let raf, touched = false // 사람이 직접 밀었을 때만 값을 바꿔요
   for (const ev of ['pointerdown', 'touchstart', 'wheel', 'keydown']) r.addEventListener(ev, () => { touched = true }, { passive: true })
+  r.addEventListener('touchend', () => haptic(true), { passive: true })
   r.onscroll = () => {
     if (!touched) return
     cancelAnimationFrame(raf)
@@ -632,7 +635,7 @@ function vRecord() {
   for (let d = 1; d <= days; d++) {
     const ds = ymd(new Date(Y, M, d))
     if (rec.has(ds)) count++
-    cells += `<button data-a="dayOpen" data-d="${ds}" class="${ds === today() ? 'today' : ''} ${ds > today() ? 'future' : ''}" aria-label="${fmtD(ds)}${rec.has(ds) ? ', 기록 있음' : ''}"><span>${d}</span>${rec.has(ds) ? '<i class="dot"></i>' : ''}</button>`
+    cells += `<button data-a="dayOpen" data-d="${ds}" class="${ds === today() ? 'today' : ''}${ds > today() ? ' future' : ''}${rec.has(ds) ? ' rec' : ''}" aria-label="${fmtD(ds)}${rec.has(ds) ? ', 기록 있음' : ''}"><span>${d}</span></button>`
   }
   return `${nav('기록')}${visitBanner()}<div class="card"><div class="between" style="margin:0 4px 10px">
     <h3 style="margin:0;font-size:20px">${Y}년 ${M + 1}월</h3><div class="row" style="gap:18px">
@@ -803,8 +806,20 @@ function renderReport() {
   const R = S.rep
   const tabs = R.persons.length > 1 ? `<div class="gap">${seg('repTab', R.tab, [['couple', '커플'], ...R.persons.map(p => [p, esc(nick(p))])])}</div>` : ''
   sheet(`<h1>${esc(R.title)}</h1><p class="sub" style="margin:4px 0 0">${fmtD(R.from)} ~ ${fmtD(R.to)}</p>
-    ${tabs}<div class="gap">${R.tab === 'couple' ? coupleReport() : personReport(R.tab)}</div>`, true)
-  setTimeout(() => countUp($('#sheet')), 120)
+    ${tabs}<div id="repBody" class="gap rep-in">${reportBody()}</div>`, true)
+  setTimeout(() => countUp($('#repBody') || $('#sheet')), 150)
+}
+const reportBody = () => (S.rep.tab === 'couple' ? coupleReport() : personReport(S.rep.tab))
+// 탭을 바꿀 때는 시트 전체가 아니라 내용만 바꿔요. 화면 전체를 찍는 전환 효과를 쓰지 않아 끊기지 않아요.
+function paintReport(soft) {
+  const body = $('#repBody')
+  if (!body) return renderReport()
+  S.drawNow = true
+  body.innerHTML = reportBody()
+  if (!soft) { body.classList.remove('rep-in'); void body.offsetWidth; body.classList.add('rep-in') }
+  settleSegs(body)
+  run(() => hydrate(body))
+  if (!soft) requestAnimationFrame(() => countUp(body))
 }
 // 결과 숫자가 0에서부터 차오르는 한 번의 순간
 function countUp(root) {
@@ -817,50 +832,81 @@ function countUp(root) {
   })
 }
 const countNum = v => (v == null ? '—' : `<span data-count="${v}">${sign(v)}</span><small>kg</small>`)
+const tones = c => { const [h, s0] = hsl(c), s = Math.max(s0, 50), d = isDark(); return [accentOf(c), `hsl(${h},${s}%,${d ? 74 : 60}%)`, `hsl(${h},${s}%,${d ? 84 : 72}%)`] }
 
-function miniRuler(a, b, color) {
-  if (a == null || b == null) return ''
-  const lo = Math.floor(Math.min(a, b) - 1), hi = Math.ceil(Math.max(a, b) + 1), W = 320, x = v => 10 + ((v - lo) / (hi - lo)) * (W - 20)
-  let t = ''
-  for (let i = lo * 10; i <= hi * 10; i++) { const h = i % 10 === 0 ? 14 : i % 5 === 0 ? 9 : 5; t += `<line x1="${x(i / 10).toFixed(1)}" x2="${x(i / 10).toFixed(1)}" y1="30" y2="${30 - h}" stroke="var(--tick)" stroke-width="${i % 10 === 0 ? 1.5 : 1}" opacity="${i % 10 === 0 ? 1 : .55}"/>` }
-  return `<svg class="mini-ruler" viewBox="0 0 ${W} 52" aria-hidden="true">${t}
-    <line x1="${x(a)}" x2="${x(b)}" y1="36" y2="36" stroke="${color}" stroke-width="4" stroke-linecap="round"/>
-    <circle cx="${x(a)}" cy="36" r="5" fill="var(--card)" stroke="${color}" stroke-width="2.5"/><circle cx="${x(b)}" cy="36" r="6" fill="${color}"/>
-    <text x="${x(a)}" y="50" text-anchor="middle">${a}</text><text x="${x(b)}" y="50" text-anchor="middle" font-weight="800">${b}</text></svg>`
+// 성과 링 세 개 (바깥부터 목표 달성, 기록률, 연속 기록)
+function rings(list, size = 140) {
+  const R = [58, 42, 26]
+  return `<svg class="rings" viewBox="0 0 140 140" width="${size}" height="${size}" aria-hidden="true">${list.map(([pct, , , col], i) =>
+    `<circle cx="70" cy="70" r="${R[i]}" fill="none" stroke="${col}" stroke-opacity=".18" stroke-width="13"/>
+     <circle class="ring-arc" pathLength="100" cx="70" cy="70" r="${R[i]}" fill="none" stroke="${col}" stroke-width="13" stroke-linecap="round" transform="rotate(-90 70 70)"
+       style="--off:${100 - Math.min(100, Math.max(0, pct))};animation-delay:${0.2 + i * 0.25}s"/>`).join('')}</svg>`
+}
+function ringStats(p, s) {
+  return [[s.goal ?? 0, '목표 달성', `${s.goal ?? 0}%`], [Math.round((s.recDays / s.total) * 100), '기록률', `${Math.round((s.recDays / s.total) * 100)}%`], [Math.round(Math.min(1, s.best / Math.min(s.total, 30)) * 100), '최장 연속', `${s.best}일`]]
+    .map((r, i) => [...r, tones(color(p))[i]])
+}
+
+// 시작 체중에서 목표 체중까지의 여정 위에 이번 기간을 표시해요
+function journey(pr, s, ac) {
+  if (s.last == null) return ''
+  const a = pr.startWeight, t = pr.targetWeight, vals = [a, t, s.first, s.last]
+  const lo = Math.min(...vals) - 0.6, hi = Math.max(...vals) + 0.6, W = 320, x = v => +(12 + ((hi - v) / (hi - lo)) * (W - 24)).toFixed(1)
+  let ticks = ''
+  for (let v = Math.ceil(lo * 2) / 2; v <= hi; v += 0.5) { const maj = v % 1 === 0; ticks += `<line x1="${x(v)}" x2="${x(v)}" y1="34" y2="${34 - (maj ? 12 : 6)}" stroke="var(--tick)" stroke-width="${maj ? 1.5 : 1}" opacity="${maj ? 0.9 : 0.5}"/>` }
+  return `<svg class="journey" viewBox="0 0 ${W} 74" aria-label="시작 ${a}kg, 목표 ${t}kg, 이번 기간 ${s.first}kg에서 ${s.last}kg">${ticks}
+    <line x1="${x(a)}" x2="${x(t)}" y1="44" y2="44" stroke="var(--tick)" stroke-opacity=".3" stroke-width="6" stroke-linecap="round"/>
+    <line x1="${x(a)}" x2="${x(s.last)}" y1="44" y2="44" stroke="${ac}" stroke-opacity=".35" stroke-width="6" stroke-linecap="round"/>
+    <line class="journey-now" x1="${x(s.first)}" x2="${x(s.last)}" y1="44" y2="44" stroke="${ac}" stroke-width="6" stroke-linecap="round" pathLength="1"/>
+    <circle cx="${x(t)}" cy="44" r="7" fill="var(--card)" stroke="var(--label)" stroke-width="2.5"/>
+    <circle cx="${x(s.last)}" cy="44" r="8" fill="${ac}" stroke="var(--card)" stroke-width="2.5"/>
+    <text x="${x(a)}" y="68" text-anchor="middle">시작 ${a}</text><text x="${x(t)}" y="68" text-anchor="middle" font-weight="800">목표 ${t}</text></svg>`
 }
 
 function cheer(change) {
   if (change == null) return '이 기간엔 체중 기록이 없었어요.'
   return change < 0 ? '꾸준함이 만든 결과예요. 정말 잘했어요.' : change === 0 ? '유지하는 것도 실력이에요.' : '괜찮아요. 다음 기간에 다시 시작해요.'
 }
+const headline = ch => (ch == null ? '이번 기간 기록이 없어요' : ch < 0 ? `${-ch}kg 감량 성공` : ch === 0 ? '체중 유지 성공' : `${ch}kg 늘었어요`)
 
-function personReport(p) {
-  const R = S.rep, s = stats(p, R.from, R.to), c = color(p), at = accentTextOf(c), ac = accentOf(c)
+function dayDots(p, R, ac) {
   const end = R.to < today() ? R.to : today(), rec = new Set(recordDates(p))
-  const days = Array.from({ length: diffDays(R.from, R.to) + 1 }, (_, i) => addDays(R.from, i))
-  const weekly = days.length > 35
+  const days = Array.from({ length: diffDays(R.from, R.to) + 1 }, (_, i) => addDays(R.from, i)), weekly = days.length > 35
   const dots = weekly
     ? Array.from({ length: Math.ceil(days.length / 7) }, (_, w) => {
         const wk = days.slice(w * 7, w * 7 + 7), past = wk.filter(d => d <= end), n = past.filter(d => rec.has(d)).length
-        return past.length ? `<i class="${n ? 'on' : ''}" style="opacity:${n ? 0.25 + 0.75 * (n / past.length) : 1}" title="${md(wk[0])}주 ${n}/${past.length}일"></i>` : '<i class="future"></i>'
+        return past.length ? `<i class="${n ? 'on' : ''}" style="opacity:${n ? 0.25 + 0.75 * (n / past.length) : 1}"></i>` : '<i class="future"></i>'
       }).join('')
     : days.map(d => `<i class="${rec.has(d) ? 'on' : ''}${d > end ? ' future' : ''}"></i>`).join('')
-  const tile = (k, v, extra = '') => `<div class="tile"><span class="muted">${k}</span><b class="num">${v}</b>${extra}</div>`
-  const sel = s.selfies
+  return { weekly, html: `<div class="day-dots" style="--ra:${ac}">${dots}</div>` }
+}
+
+function personReport(p) {
+  const R = S.rep, s = stats(p, R.from, R.to), pr = prof(p), c = color(p), at = accentTextOf(c), ac = accentOf(c), sel = s.selfies
+  const rs = ringStats(p, s), dd = dayDots(p, R, ac)
+  let best = null // 가장 많이 빠진 7일
+  for (let i = 0; i < s.es.length; i++) for (let j = i + 1; j < s.es.length && diffDays(s.es[i].date, s.es[j].date) <= 6; j++) {
+    const d = r1(s.es[j].weight - s.es[i].weight)
+    if (!best || d < best.d) best = { d, from: s.es[i].date, to: s.es[j].date }
+  }
+  const lowE = s.es.find(e => e.weight === s.low)
   return `<section class="rep-hero" style="--rc:${softOf(c)};--ra:${at}">
     <div class="rep-kicker">${esc(nick(p))}의 ${esc(R.kicker)}</div>
+    <div class="rep-head">${headline(s.change)}</div>
     <div class="rep-num">${countNum(s.change)}</div>
     <div class="rep-sub">${s.pct != null ? `${sign(s.pct)}%, ` : ''}${s.total}일 동안</div>
-    ${miniRuler(s.first, s.last, ac)}
+    ${journey(pr, s, ac)}
     <p class="rep-cheer">${cheer(s.change)}</p></section>
-  <section class="card gap"><div class="between"><span class="card-t" style="color:${at}">기록한 날${weekly ? ' (주별)' : ''}</span><b class="num">${s.recDays} / ${s.total}일</b></div>
-    <div class="day-dots" style="--ra:${ac}" aria-label="기간 중 ${s.recDays}일 기록">${dots}</div></section>
-  <div class="rep-grid gap">
-    ${tile('최장 연속 기록', `${s.best}<small>일</small>`)}
-    ${tile('최저 체중', s.low ? `${s.low}<small>kg</small>` : '—')}
-    ${tile('목표 달성률', s.goal != null ? `${s.goal}<small>%</small>` : '—', s.goal != null ? `<div class="bar" style="margin-top:10px;--me-deep:${ac}"><i style="width:${s.goal}%"></i></div>` : '')}
-    ${tile('사진', `${sel.length + s.meals}<small>장</small>`, `<span class="muted">셀카 ${sel.length}, 식단 ${s.meals}</span>`)}
+  <section class="card gap rings-card">${rings(rs)}
+    <div class="ring-legend">${rs.map(([, k, v, col]) => `<div><i style="background:${col}"></i><span>${k}</span><b class="num">${v}</b></div>`).join('')}</div></section>
+  <h3 class="section">하이라이트</h3>
+  <div class="list">
+    ${best && best.d < 0 ? `<div class="li"><span>가장 많이 빠진 일주일</span><b>${best.d}kg, ${md(best.from)}~${md(best.to)}</b></div>` : ''}
+    ${lowE ? `<div class="li"><span>최저 체중</span><b>${s.low}kg, ${md(lowE.date)}</b></div>` : ''}
+    <div class="li"><span>기록한 날</span><b>${s.recDays} / ${s.total}일</b></div>
+    <div class="li"><span>남긴 사진</span><b>셀카 ${sel.length}, 식단 ${s.meals}</b></div>
   </div>
+  <section class="card gap"><div class="card-h"><span class="card-t" style="color:${at}">매일의 기록${dd.weekly ? ' (주별)' : ''}</span></div>${dd.html}</section>
   <div class="card gap"><div class="card-h"><span class="card-t" style="color:${at}">체중 변화</span></div>${chart([{ color: ac, pts: s.es.map(e => ({ d: e.date, v: e.weight })) }])}</div>
   ${sel.length >= 2 ? `<div class="card gap"><div class="card-h"><span class="card-t" style="color:${at}">처음과 지금</span></div><div class="ba">${thumb(sel[0], md(sel[0].date))}${thumb(sel.at(-1), md(sel.at(-1).date))}</div></div>` : ''}
   ${s.rewards.length ? `<h3 class="section">이 기간에 연 보상</h3><div>${s.rewards.map(r => `<span class="chip-butter">${r.emoji} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
@@ -873,12 +919,16 @@ function coupleReport() {
   const line = (p, s) => { const base = s.first; return { color: accentOf(color(p)), pts: s.es.map(e => ({ d: e.date, v: pct ? r1(((e.weight - base) / base) * 100) : e.weight })) } }
   const half = (p, s) => { const c = color(p)
     return `<div class="rs-half" style="background:${c};color:${ink(c)}"><span class="rs-name">${esc(nick(p))}</span><b class="rs-num num">${countNum(s.change)}</b>
-      <span class="rs-meta">기록 ${Math.round((s.recDays / s.total) * 100)}%, 최장 연속 ${s.best}일</span></div>` }
+      <span class="rs-meta">${headline(s.change)}</span></div>` }
   const cr = all('reward').filter(r => r.scope === 'couple' && rewardState(r) === 'done' && Math.max(...Object.values(r.unlocked)) >= toDate(R.from).getTime())
+  const ringCol = (p, s) => { const rs = ringStats(p, s)
+    return `<div class="rc-col">${rings(rs, 112)}<b>${esc(nick(p))}</b>${rs.map(([, k, v, col]) => `<div class="rc-row"><i style="background:${col}"></i>${k}<span class="num">${v}</span></div>`).join('')}</div>` }
   return `<section class="rep-split">${half(a, sa)}
     <div class="rs-seam"><span>둘이 합쳐</span><b class="rs-sum num">${countNum(sum)}</b></div>
     ${half(b, sb2)}</section>
   <p class="rep-cheer center">${cheer(sum)}</p>
+  <h3 class="section">둘의 성과</h3>
+  <section class="card couple-rings">${ringCol(a, sa)}${ringCol(b, sb2)}</section>
   <div class="card gap"><div class="between" style="margin-bottom:12px"><span class="card-t" style="color:var(--label)">함께 본 체중</span><div style="width:96px">${seg('repMode', R.mode, [['kg', 'kg'], ['pct', '%']])}</div></div>
     ${chart([line(a, sa), line(b, sb2)])}
     <div class="legend">${[a, b].map(p => `<span><i style="background:${accentOf(color(p))}"></i>${esc(nick(p))}</span>`).join('')}</div>
@@ -1108,8 +1158,8 @@ const A = {
     sheet(`<h2>정산서</h2><div class="list">${ps.map(x => `<button class="li chev" data-a="settleOpen" data-n="${x.no}"><span>${x.no}차 정산서</span><b class="grow" style="text-align:right">${md(x.from)} ~ ${md(x.to)}</b></button>`).join('')}</div>`)
   },
   settleOpen(el) { const x = periods()[el.dataset.n - 1]; openReport({ kicker: `${x.no}차 정산`, title: `${x.no}차 정산서`, from: x.from, to: x.to, persons: ['ire', 'jieun'] }) },
-  repTab(el) { S.rep.tab = el.dataset.v; renderReport(); $('#sheet .panel').scrollTop = 0 },
-  repMode(el) { S.rep.mode = el.dataset.v; renderReport() },
+  repTab(el) { S.rep.tab = el.dataset.v; segSelect(el); $('#sheet .panel').scrollTo({ top: 0, behavior: 'smooth' }); paintReport() },
+  repMode(el) { S.rep.mode = el.dataset.v; paintReport(true) },
   async knock() { await db.put('knock:' + uid(), 'knock', { from: S.me, to: other(S.me), status: 'pending', at: Date.now() }); toast('문을 두드렸어요'); render() },
   async knockCancel(el) { await db.del(el.dataset.id); render() },
   async knockOk(el) { await db.patch(el.dataset.id, k => ({ ...k, status: 'approved', approvedAt: Date.now() })); toast(`${KNOCK_MIN}분 동안 문을 열어줬어요`); render() },
@@ -1156,7 +1206,9 @@ function syncTabs() {
 
 // ---------- 렌더 ----------
 // animate: 화면 전환 애니메이션 여부 / shake: 비밀번호 틀림 흔들기
+let renderSeq = 0
 function render(animate = true, shake = false) {
+  const seq = ++renderSeq // 늦게 도착한 이전 화면이 새 화면을 덮지 않게
   S.drawNow = animate
   let html, p
   if (S.screen === 'login') html = vLogin()
@@ -1171,6 +1223,7 @@ function render(animate = true, shake = false) {
     html = `<div class="shell"><main>${S.offline ? '<div class="offline">오프라인이에요. 마지막으로 불러온 기록을 보여드려요.</div>' : ''}${body}</main></div>`
   }
   const paint = () => {
+    if (seq !== renderSeq) return
     if (p) {
       paintColor(color(p))
     }
@@ -1186,6 +1239,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]')
   if (!el || !A[el.dataset.a]) return
   e.preventDefault()
+  if (/^(tab|key|rewardDone|mood|color|rfEmoji)$/.test(el.dataset.a) || el.closest('.seg')) haptic()
   run(() => A[el.dataset.a](el))
 })
 document.addEventListener('input', e => {
