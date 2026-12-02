@@ -173,6 +173,7 @@ function sheet(html, tall) {
   const paint = () => {
     el.classList.remove('closing')
     el.innerHTML = `<div class="backdrop" data-a="close" ${wasOpen ? 'style="animation:none"' : ''}></div><div class="panel ${tall ? 'tall' : ''} ${wasOpen ? 'still' : ''}" role="dialog" aria-modal="true">${html}</div>`
+    settleSegs(el)
     run(() => hydrate(el))
   }
   wasOpen ? smooth(paint) : paint()
@@ -336,12 +337,28 @@ function chart(series, { target, h = 190 } = {}) {
 const avatar = (p, lg, id) => `<span class="avatar ${lg ? 'lg' : ''}" ${id ? `id="${id}"` : ''} style="background:${color(p)};color:${ink(color(p))}">${esc(nick(p)[0])}</span>`
 // 라이트 모드는 흰 아이콘, 다크 모드는 남색 아이콘
 const appIcon = cls => `<img class="${cls} only-light" src="icons/icon.svg" alt=""><img class="${cls} only-dark" src="icons/icon-dark.svg" alt="">`
-const pill = name => `<i class="pill" style="view-transition-name:${name}"></i>`
-const seg = (action, cur, opts) => `<div class="seg" role="tablist">${opts.map(([v, l]) => { const on = String(cur) === String(v)
-  return `<button role="tab" aria-selected="${on}" data-a="${action}" data-v="${v}" class="${on ? 'on' : ''}">${on ? pill('seg-' + action) : ''}${l}</button>` }).join('')}</div>`
+// 세그먼트도 탭 바처럼 유리 렌즈가 글자 뒤로 미끄러져요.
+// 다시 그려질 때는 이전 위치에서 시작해 새 위치로 이동하도록, 마지막 위치를 기억해 둬요.
+const segPos = {}
+function seg(action, cur, opts) {
+  const i = Math.max(0, opts.findIndex(([v]) => String(v) === String(cur))), from = segPos[action] ?? i
+  segPos[action] = i
+  return `<div class="seg" role="tablist" style="--n:${opts.length}"><i class="seg-lens" data-to="${i}" style="transform:translateX(${from * 100}%)"><i></i></i>${opts.map(([v, l], j) =>
+    `<button role="tab" aria-selected="${j === i}" data-a="${action}" data-v="${v}" class="${j === i ? 'on' : ''}">${l}</button>`).join('')}</div>`
+}
+function moveLens(lens, i) {
+  const to = `translateX(${i * 100}%)`
+  if (lens.style.transform === to) return
+  void lens.offsetWidth // 시작 위치를 먼저 그린 뒤 옮겨야 미끄러져요
+  lens.style.transform = to
+  if (!reduced()) lens.firstChild.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18, .86)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 520, easing: 'cubic-bezier(.32,.72,0,1)' })
+}
+function settleSegs(root) { root.querySelectorAll('.seg-lens[data-to]').forEach(l => { const i = +l.dataset.to; delete l.dataset.to; moveLens(l, i) }) }
 function segSelect(el) { // 다시 그리지 않고 선택만 옮길 때
-  const box = el.parentElement, p = box.querySelector('.pill')
-  smooth(() => { box.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-selected', b === el) }); if (p) el.prepend(p) })
+  const box = el.parentElement, btns = [...box.querySelectorAll('button')], i = btns.indexOf(el)
+  btns.forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-selected', b === el) })
+  segPos[el.dataset.a] = i
+  moveLens(box.querySelector('.seg-lens'), i)
 }
 const thumb = (ph, label) => `<button class="thumb" data-a="photoOpen" data-id="${ph.id}"><img data-p="${esc(ph.path)}" alt="${ph.kind === 'meal' ? '식단' : '셀카'} 사진" loading="lazy">${label ? `<small>${label}</small>` : ''}</button>`
 const palette = cur => `<div class="palette">${PALETTE.map(c => `<button data-a="color" data-v="${c}" style="background:${c}" class="${c === cur ? 'on' : ''}" aria-label="색 선택"></button>`).join('')}</div>`
@@ -1094,6 +1111,7 @@ function render(animate = true, shake = false) {
       paintColor(color(p))
     }
     $('#root').innerHTML = html
+    settleSegs($('#root'))
     syncTabs()
     if (S.screen === 'app') { initRuler(); run(() => hydrate($('#root'))) }
   }

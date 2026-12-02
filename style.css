@@ -126,12 +126,16 @@ textarea.input { height: auto; min-height: 46px; padding: 12px 14px; resize: ver
 select.input { padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--label2) 50%), linear-gradient(135deg, var(--label2) 50%, transparent 50%); background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 .input-unit { position: relative; } .input-unit::after { content: attr(data-unit); position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--label2); }
 
-.seg { display: flex; background: var(--fill); border-radius: 10px; padding: 2px; gap: 2px; }
-.seg button { flex: 1; height: 30px; border-radius: 8px; font-size: 13px; font-weight: 500; position: relative; z-index: 0; }
+.seg { display: flex; position: relative; background: var(--fill); border-radius: 10px; padding: 2px; }
+.seg button { flex: 1; height: 30px; border-radius: 8px; font-size: 13px; font-weight: 500; position: relative; z-index: 1; transition: font-weight .2s; }
 .seg button:active { transform: none; opacity: .6; }
 .seg button.on { font-weight: 600; }
-.seg .pill { position: absolute; inset: 0; border-radius: inherit; background: var(--seg-on); box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04); z-index: -1; }
-.seg button { isolation: isolate; }
+.seg-lens { position: absolute; z-index: 0; left: 2px; top: 2px; bottom: 2px; width: calc((100% - 4px) / var(--n)); pointer-events: none; font-style: normal; transition: transform .5s cubic-bezier(.32,.72,0,1); }
+.seg-lens > i { position: absolute; inset: 0; border-radius: 8px; font-style: normal;
+  background: color-mix(in srgb, var(--seg-on) 82%, transparent); -webkit-backdrop-filter: blur(3px) saturate(1.8); backdrop-filter: blur(3px) saturate(1.8);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.9), inset 0 0 0 .5px rgba(255,255,255,.6), 0 3px 8px rgba(0,0,0,.1), 0 1px 1px rgba(0,0,0,.04); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg-lens > i { box-shadow: inset 0 1px 1px rgba(255,255,255,.2), inset 0 0 0 .5px rgba(255,255,255,.12), 0 3px 8px rgba(0,0,0,.3); } }
+:root[data-theme="dark"] .seg-lens > i { box-shadow: inset 0 1px 1px rgba(255,255,255,.2), inset 0 0 0 .5px rgba(255,255,255,.12), 0 3px 8px rgba(0,0,0,.3); }
 
 /* ---------- 시작 화면 ---------- */
 .full { min-height: 100dvh; max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 48px) 24px calc(env(safe-area-inset-bottom) + 24px); }
