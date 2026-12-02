@@ -394,7 +394,7 @@ function vPick() {
   }
   return `<div class="intro">${half('ire', 'top')}
     <div class="seam">${appIcon('')}<b>이지 다이어트</b></div>
-    ${half('jieun', 'bottom')}${sb ? '' : '<p class="demo">데모 모드: 기록이 이 기기에만 저장돼요</p>'}</div>`
+    ${half('jieun', 'bottom')}${sb ? '' : '<p class="demo">데모 모드: 기록이 이 기기에만 저장돼요 <button class="link sm" data-a="sample">샘플 데이터 채우기</button></p>'}</div>`
 }
 
 function vPin(title, subText, p, shake) {
@@ -915,6 +915,63 @@ async function saveToday(w) {
   render()
 }
 
+// ---------- 샘플 데이터 (데모 모드 전용) ----------
+// 폰에서 꽉 찬 상태를 둘러볼 수 있게 70일치 기록·사진·D-DAY·보상·요청을 만들어요. 비밀번호는 둘 다 1234.
+function sampleImage(kind, person, k) {
+  const c = document.createElement('canvas'), g = c.getContext('2d')
+  c.width = 300; c.height = 400
+  if (kind === 'selfie') {
+    const [h] = hsl(color(person))
+    g.fillStyle = `hsl(${h},45%,86%)`; g.fillRect(0, 0, 300, 400)
+    g.fillStyle = `hsl(${h},35%,40%)`
+    g.beginPath(); g.arc(150, 130, 52, 0, 7); g.fill()
+    const w = 150 - k * 6 // 시간이 지날수록 몸이 조금씩 가늘어져요
+    g.beginPath(); g.roundRect(150 - w / 2, 200, w, 230, 60); g.fill()
+  } else {
+    g.fillStyle = '#EDE8E1'; g.fillRect(0, 0, 300, 400)
+    g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(150, 200, 120, 0, 7); g.fill()
+    const foods = [['#7BB661', 0], ['#E8A33D', 2.1], ['#C8553D', 4.2]]
+    for (const [f, a] of foods) { g.fillStyle = f; g.beginPath(); g.arc(150 + Math.cos(a + k) * 50, 200 + Math.sin(a + k) * 50, 38, 0, 7); g.fill() }
+  }
+  return c.toDataURL('image/jpeg', 0.7)
+}
+
+async function seedSample() {
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const pick = a => a[Math.floor(rnd() * a.length)]
+  const DAYS = 70, st = addDays(today(), -DAYS), rows = [], put = (id, kind, data) => rows.push({ id, kind, data })
+  const ppl = { ire: { nickname: '이레', color: PALETTE[26], height: 178, startWeight: 82, targetWeight: 74, lose: 0.075 },
+                jieun: { nickname: '지은', color: PALETTE[29], height: 163, startWeight: 60, targetWeight: 54, lose: 0.045 } }
+  const B = ['그릭요거트와 블루베리', '오트밀', '삶은 달걀 두 개', '바나나 하나', '통밀 토스트'], L = ['닭가슴살 샐러드', '현미밥과 된장국', '포케', '쌀국수 반 그릇', '연어 샐러드'],
+    D = ['두부 스테이크', '고구마와 닭가슴살', '샤브샤브', '곤약 비빔면', '소고기 미역국'], SN = ['아몬드 한 줌', '방울토마토', '프로틴 쉐이크', '']
+  const MEMO = ['야근해서 힘들었지만 참았다', '산책 40분', '치팅 조금 했다…', '물 많이 마심', '컨디션 최고', '']
+  for (const [p, d] of Object.entries(ppl)) {
+    put('profile:' + p, 'profile', { nickname: d.nickname, color: d.color, height: d.height, startWeight: d.startWeight, targetWeight: d.targetWeight, createdAt: st, pinHash: await hash(p, '1234') })
+    for (let i = 0; i <= DAYS; i++) {
+      if (i > 0 && rnd() < 0.15) continue // 가끔 빼먹은 날
+      const date = addDays(st, i), w = r1(d.startWeight - i * d.lose + Math.sin(i / 2.3) * 0.35 + (rnd() - 0.5) * 0.3)
+      put(`entry:${p}:${date}`, 'entry', { person: p, date, weight: i === 0 ? d.startWeight : w, mood: pick(MOODS), meals: Object.fromEntries([['b', pick(B)], ['l', pick(L)], ['d', pick(D)], ['s', pick(SN)]].filter(([, v]) => v)), memo: pick(MEMO) })
+      if (i % 7 === 0) put(`photo:${p}-s${i}`, 'photo', { person: p, date, kind: 'selfie', path: sampleImage('selfie', p, i / 7), at: i })
+      if (i % 4 === 1) put(`photo:${p}-m${i}`, 'photo', { person: p, date, kind: 'meal', path: sampleImage('meal', p, i), at: i })
+    }
+  }
+  put('meta:couple', 'meta', { startDate: st })
+  put('dday:body', 'dday', { title: '바디프로필 촬영', start: st, end: addDays(today(), 30), scope: 'couple', owner: 'jieun', creator: 'jieun', at: 1 })
+  put('dday:first', 'dday', { title: '첫 30일', start: st, end: addDays(st, 29), scope: 'solo', owner: 'ire', creator: 'ire', at: 2 })
+  put('dday:trip', 'dday', { title: '여름 휴가', start: today(), end: addDays(today(), 80), scope: 'solo', owner: 'jieun', creator: 'jieun', at: 3 })
+  const ago = n => Date.now() - n * 864e5
+  put('reward:beef', 'reward', { title: '소고기 오마카세', emoji: '🥩', type: 'kg', value: 4, scope: 'couple', owner: 'jieun', creator: 'jieun', at: 1, unlocked: { ire: ago(12) } })
+  put('reward:shoes', 'reward', { title: '러닝화 사기', emoji: '🛍️', type: 'streak', value: 5, scope: 'solo', owner: 'ire', creator: 'ire', at: 2, unlocked: { ire: ago(40) }, doneAt: ago(35) })
+  put('reward:game', 'reward', { title: '게임기 사기', emoji: '🎁', type: 'goal', value: null, scope: 'solo', owner: 'ire', creator: 'ire', at: 3, unlocked: {} })
+  put('reward:cake', 'reward', { title: '조각 케이크', emoji: '🍰', type: 'kg', value: 2, scope: 'solo', owner: 'jieun', creator: 'jieun', at: 4, unlocked: { jieun: ago(20) } })
+  put('reward:jeju', 'reward', { title: '제주 여행', emoji: '✈️', type: 'pct', value: 8, scope: 'couple', owner: 'ire', creator: 'ire', at: 5, unlocked: {} })
+  put('knock:sample', 'knock', { from: 'jieun', to: 'ire', status: 'pending', at: Date.now() })
+  put('req:sample', 'req', { ddayId: 'dday:body', from: 'ire', to: 'jieun', title: '바디프로필 촬영', start: st, end: addDays(today(), 40), status: 'pending', at: Date.now() })
+  localStorage.setItem('ez-demo', JSON.stringify(rows))
+  await db.load()
+}
+
 // ---------- 액션 ----------
 const A = {
   close: closeSheet,
@@ -1072,6 +1129,13 @@ const A = {
   lockNow() { closeSheet(); S.me = null; S.screen = 'pick'; render() },
   async logout() { if (!confirm('이 기기에서 로그아웃할까요?')) return; await sb.auth.signOut(); localStorage.removeItem('ez-cache'); location.reload() },
   retry() { boot() },
+  async sample() {
+    if (!confirm('이 기기의 데모 기록을 모두 지우고 70일치 샘플 데이터로 채울까요? 비밀번호는 둘 다 1234예요.')) return
+    toast('샘플 데이터를 만드는 중…', 10000)
+    await seedSample()
+    render(false)
+    toast('샘플 데이터를 채웠어요. 비밀번호는 둘 다 1234예요', 4000)
+  },
 }
 
 // ---------- 탭 바 ----------

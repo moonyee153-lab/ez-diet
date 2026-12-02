@@ -322,7 +322,8 @@ select.input { padding-right: 30px; background-image: linear-gradient(45deg, tra
 .half.top .half-name { order: 2; } .half.top .half-sub { order: 1; margin: 0 0 8px; }
 .seam { flex: none; height: 84px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -0.03em; animation: fade 1s .35s var(--ease) both; }
 .seam img { width: 40px; height: 40px; border-radius: 22.5%; }
-.demo { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 14px); margin: 0; text-align: center; font-size: 13px; font-weight: 600; opacity: .6; pointer-events: none; }
+.demo { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 10px); margin: 0; text-align: center; font-size: 13px; font-weight: 600; color: rgba(29,34,48,.7); }
+.demo .link { display: block; margin: 6px auto 0; font-weight: 800; color: #1D2230; text-decoration: underline; text-underline-offset: 3px; }
 @keyframes half-in { from { transform: translateY(var(--from, -40px)); opacity: 0 } }
 
 /* 비밀번호·처음 설정 화면 */
