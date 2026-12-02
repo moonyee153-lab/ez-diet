@@ -492,6 +492,20 @@ function heroNote(v) {
   return d < 0 ? `<span class="good">지난 기록보다 ${-d}kg 빠졌어요</span>` : d > 0 ? `지난 기록보다 ${d}kg 늘었어요` : '지난 기록과 같아요'
 }
 const saveLabel = v => `${v}kg${entryOf(S.me, today())?.weight != null ? '으로 고치기' : ' 기록하기'}`
+// 햅틱: 안드로이드는 진동 API, 아이폰(iOS 18+)은 스위치 체크박스를 누를 때 나는 시스템 햅틱을 빌려 써요.
+// shortcut: iOS 웹은 햅틱 세기를 정할 수 없어서 늘 같은 '톡' 한 번이에요. 더 센 진동은 네이티브 앱에서만 가능해요.
+let hapticEl
+function haptic(strong) {
+  if (navigator.vibrate) return navigator.userActivation?.hasBeenActive !== false && navigator.vibrate(strong ? 35 : 15)
+  if (!hapticEl) {
+    hapticEl = document.createElement('label')
+    hapticEl.setAttribute('aria-hidden', 'true')
+    hapticEl.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none'
+    hapticEl.innerHTML = '<input type="checkbox" switch tabindex="-1">'
+    document.body.append(hapticEl)
+  }
+  hapticEl.click()
+}
 function initRuler() {
   const r = $('#ruler')
   if (!r) return
@@ -506,6 +520,7 @@ function initRuler() {
     raf = requestAnimationFrame(() => {
       const v = r1(S.ruler.lo + Math.round(r.scrollLeft / TICK) / 10)
       if (v === S.rulerV) return
+      haptic(Math.round(v * 10) % 10 === 0) // 1kg 눈금에서는 더 세게(안드로이드)
       S.rulerV = v
       $('#heroW').innerHTML = `${v}<small>kg</small>`
       $('#heroW').classList.remove('pending')
@@ -1042,6 +1057,22 @@ const A = {
   retry() { boot() },
 }
 
+// ---------- 탭 바 ----------
+function syncTabs() {
+  let bar = $('#tabbar')
+  if (!bar) { bar = document.createElement('div'); bar.id = 'tabbar'; document.body.append(bar) }
+  if (S.screen !== 'app') { bar.innerHTML = ''; return }
+  if (!bar.firstChild) bar.innerHTML = `<div class="tabfade"></div><nav class="tabs" aria-label="탭"><i class="tab-lens"><i></i></i>${TABS.map(([k, l]) =>
+    `<button class="tab" data-a="tab" data-v="${k}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICONS[k]}</svg>${l}${k === 'home' ? '<i class="tab-dot" aria-label="새 요청" hidden></i>' : ''}</button>`).join('')}</nav>`
+  const i = TABS.findIndex(([k]) => k === S.tab), lens = bar.querySelector('.tab-lens')
+  bar.querySelectorAll('.tab').forEach((b, j) => { b.classList.toggle('on', j === i); j === i ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current') })
+  bar.querySelector('.tab-dot').hidden = !pendingForMe()
+  const to = `translateX(${i * 100}%)`
+  if (lens.style.transform && lens.style.transform !== to && !reduced()) // 움직이는 동안 살짝 늘어났다 돌아오는 유리 느낌
+    lens.firstChild.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22, .88)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 560, easing: 'cubic-bezier(.32,.72,0,1)' })
+  lens.style.transform = to
+}
+
 // ---------- 렌더 ----------
 // animate: 화면 전환 애니메이션 여부 / shake: 비밀번호 틀림 흔들기
 function render(animate = true, shake = false) {
@@ -1056,14 +1087,14 @@ function render(animate = true, shake = false) {
     if (S.view && visitLeft() <= 0) S.view = null
     p = S.tab === 'home' || S.tab === 'reward' ? S.me : who()
     const body = { home: vHome, record: vRecord, graph: vGraph, photos: vPhotos, reward: vRewards }[S.tab]()
-    html = `<div class="shell"><main>${S.offline ? '<div class="offline">오프라인이에요. 마지막으로 불러온 기록을 보여드려요.</div>' : ''}${body}</main></div>
-      <div class="tabfade"></div><nav class="tabs" aria-label="탭">${TABS.map(([k, l]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${S.tab === k ? pill('tabpill') : ''}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICONS[k]}</svg>${l}${k === 'home' && pendingForMe() ? '<i class="tab-dot" aria-label="새 요청"></i>' : ''}</button>`).join('')}</nav>`
+    html = `<div class="shell"><main>${S.offline ? '<div class="offline">오프라인이에요. 마지막으로 불러온 기록을 보여드려요.</div>' : ''}${body}</main></div>`
   }
   const paint = () => {
     if (p) {
       paintColor(color(p))
     }
     $('#root').innerHTML = html
+    syncTabs()
     if (S.screen === 'app') { initRuler(); run(() => hydrate($('#root'))) }
   }
   animate ? smooth(paint) : paint()
