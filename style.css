@@ -570,3 +570,8 @@ h1 { letter-spacing: -0.02em; } h2 { letter-spacing: -0.01em; }
   .link:hover { text-decoration: underline; text-underline-offset: 3px; }
   button.li:hover, .cal button:hover span { background: var(--fill2); }
 }
+
+/* 보고서 여는 순간 부드럽게 */
+.counting, .counting * { text-shadow: none !important; }
+.confetti i { will-change: transform, opacity; }
+.rep-in .ring-arc, .chart.draw .line { will-change: stroke-dashoffset; }

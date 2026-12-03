@@ -182,7 +182,7 @@ function sheet(html, tall) {
     settleSegs(el)
     run(() => hydrate(el))
   }
-  wasOpen ? smooth(paint) : paint()
+  wasOpen && !tall ? smooth(paint) : paint()
 }
 function closeSheet() {
   const el = $('#sheet')
@@ -343,7 +343,7 @@ function chart(series, { target, h = 190 } = {}) {
     if (solo && s.pts.length > 1) g += `<g opacity=".12"><path class="area" d="${d}L${x(s.pts.at(-1).d)} ${H - B}L${x(s.pts[0].d)} ${H - B}Z" fill="${s.color}"/></g>`
     g += `<path class="line" pathLength="1" d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`
     // 꼭짓점: 은은하게 빛나는 점, 마지막 점은 천천히 숨 쉬듯 빛나요
-    if (s.pts.length <= 31) g += s.pts.slice(0, -1).map((p, i) => `<circle class="dot" filter="url(#${gid})" style="--i:${i}" cx="${x(p.d)}" cy="${y(p.v)}" r="2.6" fill="${s.color}"/>`).join('')
+    if (s.pts.length <= 31) g += s.pts.slice(0, -1).map((p, i) => `<g class="dot" style="--i:${i}"><circle cx="${x(p.d)}" cy="${y(p.v)}" r="5.5" fill="${s.color}" opacity=".18"/><circle cx="${x(p.d)}" cy="${y(p.v)}" r="2.6" fill="${s.color}"/></g>`).join('')
     const last = s.pts.at(-1), n = s.pts.length <= 31 ? s.pts.length - 1 : 0
     g += `<g class="tip" style="--i:${n};color:${s.color}"><circle class="halo" cx="${x(last.d)}" cy="${y(last.v)}" r="4" fill="currentColor"/>
       <circle cx="${x(last.d)}" cy="${y(last.v)}" r="4.2" fill="currentColor" filter="url(#${gid})"/><circle cx="${x(last.d)}" cy="${y(last.v)}" r="1.6" fill="var(--card)"/></g>`
@@ -846,8 +846,9 @@ function paintReport(soft) {
 function countUp(root) {
   if (reduced()) return
   root.querySelectorAll('[data-count]').forEach(el => {
-    const to = +el.dataset.count, t0 = performance.now(), dur = 1800
-    const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - (1 - k) ** 4; el.textContent = sign(r1(to * e)); if (k < 1) requestAnimationFrame(step) }
+    const to = +el.dataset.count, t0 = performance.now(), dur = 1800, box = el.parentElement
+    box.classList.add('counting')
+    const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - (1 - k) ** 4; el.textContent = sign(r1(to * e)); if (k < 1) requestAnimationFrame(step); else box.classList.remove('counting') }
     el.textContent = '0'
     requestAnimationFrame(step)
   })
