@@ -9,6 +9,9 @@ const HUES = [4, 28, 45, 135, 170, 192, 211, 240, 275, 335]
 const TONES = [[60, 86], [52, 76], [48, 64], [46, 52], [40, 40]]
 const PALETTE = TONES.flatMap(([s, l]) => HUES.map(h => `hsl(${h},${s}%,${l}%)`))
 const MOODS = ['😄', '🙂', '😐', '😣', '😫']
+const MOOD_LABEL = { '😄': '아주 좋음', '🙂': '좋음', '😐': '보통', '😣': '힘듦', '😫': '아주 힘듦' }
+const MOOD_MOUTH = { '😄': 'M8 13.5c1.1 2 2.5 3 4 3s2.9-1 4-3', '🙂': 'M8.5 14.5c1 1 2.2 1.5 3.5 1.5s2.5-.5 3.5-1.5', '😐': 'M9 15h6', '😣': 'M8.5 16c1-1 2.2-1.5 3.5-1.5s2.5.5 3.5 1.5', '😫': 'M8 16.8c1.1-1.9 2.5-2.8 4-2.8s2.9.9 4 2.8' }
+const moodIcon = (m, size = 24) => m && MOOD_MOUTH[m] ? `<svg class="mood-ic" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" role="img" aria-label="${MOOD_LABEL[m]}"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r=".9" fill="currentColor" stroke="none"/><path d="${MOOD_MOUTH[m]}"/></svg>` : ''
 const MEALS = [['b', '아침'], ['l', '점심'], ['d', '저녁'], ['s', '간식']]
 const EMOJIS = ['🥩', '🍣', '🍕', '🍗', '🍰', '🍜', '🍦', '🧋', '🍺', '🛍️', '🎁', '✈️', '🎬', '💆']
 const RTYPES = { kg: 'kg 감량', pct: '% 감량', streak: '연속 기록', goal: '목표 체중' }
@@ -26,6 +29,7 @@ const diffDays = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5)
 const WD = '일월화수목금토'
 const fmtD = s => { const d = toDate(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})` }
 const longD = s => { const d = toDate(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일` }
+const mdK = s => { const d = toDate(s); return `${d.getMonth() + 1}월 ${d.getDate()}일` }
 const md = s => { const d = toDate(s); return `${d.getMonth() + 1}/${d.getDate()}` }
 const r1 = n => Math.round(n * 10) / 10
 const sign = n => (n > 0 ? '+' : '') + r1(n)
@@ -289,7 +293,7 @@ async function checkRewards() {
   for (const r of all('reward')) {
     if ((r.scope === 'solo' && r.owner !== me) || r.unlocked?.[me] || !prog(r, me).met) continue
     await db.patch(r.id, d => ({ ...d, unlocked: { ...(d.unlocked || {}), [me]: Date.now() } }))
-    toast(`${r.emoji} '${r.title}' 보상이 열렸어요`, 3500)
+    toast(`${esc(r.emoji)} '${r.title}' 보상이 열렸어요`, 3500)
   }
 }
 
@@ -412,7 +416,7 @@ function vPick() {
 
 function vPin(title, subText, p, shake) {
   return `<div class="full center tinted"><div style="display:flex;justify-content:center">${avatar(p, true)}</div>
-  <h2 style="margin-top:18px">${title}</h2><p class="sub" style="margin:0">${subText}</p>
+  <h2 style="margin-top:20px">${title}</h2><p class="sub" style="margin:0">${subText}</p>
   <div class="dots ${shake ? 'shake' : ''}" aria-label="${S.pin.length}자리 입력됨">${[0, 1, 2, 3].map(i => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div>
   <div class="spacer"></div>
   <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-a="key" data-k="${k}">${k}</button>`).join('')}
@@ -604,7 +608,7 @@ function ddayHero(d) {
     <div class="between"><span class="row" style="gap:8px"><span class="who-dots">${dots.map(p => `<i style="background:${deep(color(p))}"></i>`).join('')}</span><span class="muted">${d.scope === 'couple' ? '함께' : '나만'}</span></span><span class="muted">${left < 0 ? '결산 보기' : `${passed + 1}일째`}</span></div>
     <div class="dday-num num">${left > 0 ? `D-${left}` : left === 0 ? 'D-DAY' : '완료'}</div>
     <div class="dday-title">${esc(d.title)}</div>
-    <div class="bar" style="margin-top:16px"><i style="width:${(passed / total) * 100}%"></i></div>
+    <div class="bar" style="margin-top:16px"><i style="--p:${Math.min(100, Math.max(0, (passed / total) * 100))}"></i></div>
     <div class="between muted" style="margin-top:8px"><span>${fmtD(d.start)}</span><span>${fmtD(d.end)}</span></div></button>`
 }
 
@@ -645,8 +649,8 @@ function vRecord() {
     if (rec.has(ds)) count++
     cells += `<button data-a="dayOpen" data-d="${ds}" class="${ds === today() ? 'today' : ''}${ds > today() ? ' future' : ''}${rec.has(ds) ? ' rec' : ''}" aria-label="${fmtD(ds)}${rec.has(ds) ? ', 기록 있음' : ''}"><span>${d}</span></button>`
   }
-  return `${nav('기록')}${visitBanner()}<div class="card"><div class="between" style="margin:0 4px 10px">
-    <h3 style="margin:0;font-size:20px">${Y}년 ${M + 1}월</h3><div class="row" style="gap:18px">
+  return `${nav('기록')}${visitBanner()}<div class="card"><div class="between" style="margin:0 4px 12px">
+    <h3 style="margin:0;font-size:20px">${Y}년 ${M + 1}월</h3><div class="row" style="gap:20px">
     <button class="link" style="font-size:24px" data-a="calMove" data-v="-1" aria-label="이전 달">‹</button><button class="link" style="font-size:24px" data-a="calMove" data-v="1" aria-label="다음 달">›</button></div></div>
     <div class="cal">${cells}</div></div>
     <p class="center muted gap">이번 달 ${count}일 기록 · 점이 있는 날을 눌러 보세요</p>`
@@ -659,7 +663,7 @@ function openDay(ds) {
   const meals = MEALS.filter(([k]) => e?.meals?.[k])
   const strip = (list, kind) => `<div class="strip">${list.map(x => thumb(x)).join('')}${mine && ds <= today() ? `<button class="thumb add" data-a="addPhoto" data-d="${ds}" data-k="${kind}" aria-label="사진 추가">+</button>` : ''}</div>`
   let h = `<h2>${fmtD(ds)}${mine ? '' : ` · ${esc(nick(p))}`}</h2>`
-  h += e ? `<div class="card"><div class="card-h"><span class="card-t">체중</span><span style="font-size:28px">${e.mood || ''}</span></div><div class="big">${e.weight ?? '-'}<small>${e.weight ? 'kg' : ''}</small></div></div>
+  h += e ? `<div class="card"><div class="card-h"><span class="card-t">체중</span><span class="sub">${moodIcon(e.mood, 28)}</span></div><div class="big">${e.weight ?? '-'}<small>${e.weight ? 'kg' : ''}</small></div></div>
     ${meals.length || e.memo ? `<div class="list gap">${meals.map(([k, l]) => `<div class="li"><span>${l}</span><b style="text-align:right">${esc(e.meals[k])}</b></div>`).join('')}
       ${e.memo ? `<div class="li" style="display:block"><div class="muted">메모</div><div style="white-space:pre-wrap;margin-top:4px">${esc(e.memo)}</div></div>` : ''}</div>` : ''}`
     : '<div class="empty">이 날은 기록이 없어요</div>'
@@ -674,7 +678,7 @@ function entryForm(ds) {
   S.mood = e.mood || null
   sheet(`<h2>${fmtD(ds)}</h2>
     <label class="field"><span>체중</span><div class="input-unit" data-unit="kg"><input class="input" id="fW" type="number" inputmode="decimal" step="0.1" value="${e.weight ?? ''}" placeholder="0.0"></div></label>
-    <div class="field"><span>컨디션</span><div class="emoji-pick">${MOODS.map(m => `<button data-a="mood" data-v="${m}" class="${m === S.mood ? 'on' : ''}">${m}</button>`).join('')}</div></div>
+    <div class="field"><span>컨디션</span><div class="emoji-pick">${MOODS.map(m => `<button data-a="mood" data-v="${m}" class="${m === S.mood ? 'on' : ''}" aria-label="${MOOD_LABEL[m]}">${moodIcon(m)}</button>`).join('')}</div></div>
     ${MEALS.map(([k, l]) => `<label class="field"><span>${l}</span><textarea class="input" id="fm_${k}" rows="1" placeholder="무엇을 먹었나요?">${esc(e.meals?.[k])}</textarea></label>`).join('')}
     <label class="field"><span>메모</span><textarea class="input" id="fMemo" rows="2" placeholder="오늘 하루는 어땠나요?">${esc(e.memo)}</textarea></label>
     <button class="btn" data-a="entrySave" data-d="${ds}">저장</button>`)
@@ -694,7 +698,7 @@ function vGraph() {
   return `${nav('그래프')}${visitBanner()}<div class="card">${seg('gRange', S.gRange, [[7, '주'], [30, '월'], [90, '3개월'], [0, '전체']])}
     <div class="between" style="margin:16px 0 4px"><div><div class="muted">현재</div><div class="big">${val(cur)}<small>${pct ? '%' : 'kg'}</small></div></div>
     <div style="width:96px">${seg('gMode', S.gMode, [['kg', 'kg'], ['pct', '%']])}</div></div>
-    <div style="margin-top:10px">${chart([{ color: c, pts: trend, dash: true }, { color: c, pts }], { target: val(pr.targetWeight) })}</div>
+    <div style="margin-top:12px">${chart([{ color: c, pts: trend, dash: true }, { color: c, pts }], { target: val(pr.targetWeight) })}</div>
     <div class="legend"><span><i style="background:${c}"></i>체중</span><span><i style="background:${c};opacity:.3"></i>7일 평균</span><span><i style="background:var(--label3)"></i>목표</span></div></div>
     <p class="muted" style="margin:8px 4px 0">${pct ? '시작 체중 대비 변화율이에요.' : '옅은 선은 하루하루의 출렁임을 걸러낸 7일 평균이에요.'}</p>
     <div class="list section">
@@ -718,7 +722,7 @@ function vPhotos() {
     if (!ids.includes(S.cmpA)) S.cmpA = ids[0]
     if (!ids.includes(S.cmpB)) S.cmpB = ids.at(-1)
     const A = items.get(S.cmpA).data, B = items.get(S.cmpB).data
-    const sel = (key, curId, label) => `<label class="grow"><span class="muted" style="display:block;margin:0 4px 6px">${label}</span><select class="input" data-c="${key}">${list.map(x => `<option value="${x.id}" ${x.id === curId ? 'selected' : ''}>${x.date.replaceAll('-', '. ')}</option>`).join('')}</select></label>`
+    const sel = (key, curId, label) => `<label class="grow"><span class="muted" style="display:block;margin:0 4px 8px">${label}</span><select class="input" data-c="${key}">${list.map(x => `<option value="${x.id}" ${x.id === curId ? 'selected' : ''}>${mdK(x.date)}</option>`).join('')}</select></label>`
     h += `<div class="section"><h2 style="padding:0 4px">변화 비교</h2><div class="cmp"><img data-p="${esc(A.path)}" alt="이전 사진"><div class="after"><img data-p="${esc(B.path)}" alt="이후 사진"></div><i class="handle"></i>
       <span class="lab" style="left:10px">이전</span><span class="lab" style="right:10px">이후</span><input type="range" min="0" max="100" value="50" data-c="cmp" aria-label="비교 슬라이더"></div>
       <div class="btns gap">${sel('cmpA', S.cmpA, '이전')}${sel('cmpB', S.cmpB, '이후')}</div></div>`
@@ -739,20 +743,20 @@ function vRewards() {
   const locked = list.filter(r => rewardState(r) === 'locked'), wait = list.filter(r => rewardState(r) === 'wait')
   const done = list.filter(r => rewardState(r) === 'done').sort((a, b) => Math.max(...Object.values(b.unlocked)) - Math.max(...Object.values(a.unlocked)))
   const canDel = r => r.creator === me || r.owner === me
-  const head = r => `<div class="emo">${r.emoji}</div><div class="grow"><div class="between"><b style="font-weight:600">${esc(r.title)}</b>${scopeLabel(r)}</div><div class="muted">${rLabel(r)}</div>`
-  const del = r => (canDel(r) ? `<button class="link sm red" style="margin-top:10px" data-a="rewardDel" data-id="${r.id}">삭제</button>` : '')
+  const head = r => `<div class="emo">${esc(r.emoji)}</div><div class="grow"><div class="between"><b style="font-weight:600">${esc(r.title)}</b>${scopeLabel(r)}</div><div class="muted">${rLabel(r)}</div>`
+  const del = r => (canDel(r) ? `<button class="link sm red" style="margin-top:12px" data-a="rewardDel" data-id="${r.id}">삭제</button>` : '')
   let h = `${nav('보상')}${seg('rTab', S.rTab, [['locked', `잠김 ${locked.length}`], ['done', `해제됨 ${done.length + wait.length}`]])}<div class="gap"></div>`
   if (S.rTab === 'locked') {
     h += locked.length ? locked.map(r => { const g = prog(r, me)
-      return `<div class="card reward locked">${head(r)}<div class="bar" style="margin:12px 0 6px"><i style="width:${g.ratio * 100}%"></i></div>
+      return `<div class="card reward locked">${head(r)}<div class="bar" style="margin:12px 0 8px"><i style="--p:${Math.min(100, Math.max(0, g.ratio * 100))}"></i></div>
         <div class="muted">${g.left}${r.scope === 'couple' && r.unlocked?.[o] ? ` · ${esc(nick(o))}님은 이미 열었어요` : ''}</div>${del(r)}</div></div>` }).join('')
       : '<div class="empty">잠긴 보상이 없어요</div>'
   } else {
     if (wait.length) h += `<h3 style="padding:0 4px">${esc(nick(o))}님을 기다리는 중</h3>` + wait.map(r => { const g = prog(r, o)
-      return `<div class="card reward">${head(r)}<p style="margin:10px 0 8px;font-size:15px">나는 열었어요. ${esc(nick(o))}님은 ${g.left}</p>
-        <div class="bar" style="--me-deep:${deep(color(o))}"><i style="width:${g.ratio * 100}%"></i></div>${del(r)}</div></div>` }).join('')
+      return `<div class="card reward">${head(r)}<p style="margin:12px 0 8px;font-size:15px">나는 열었어요. ${esc(nick(o))}님은 ${g.left}</p>
+        <div class="bar" style="--me-deep:${deep(color(o))}"><i style="--p:${Math.min(100, Math.max(0, g.ratio * 100))}"></i></div>${del(r)}</div></div>` }).join('')
     if (done.length) h += `<h3 style="padding:0 4px" class="${wait.length ? 'section' : ''}">보상 기록</h3>` + done.map(r => `<div class="card reward unlocked">${head(r)}
-        <div class="muted">${ymd(new Date(Math.max(...Object.values(r.unlocked)))).replaceAll('-', '. ')} 해제</div>
+        <div class="muted">${mdK(ymd(new Date(Math.max(...Object.values(r.unlocked)))))} 해제</div>
         <button class="row" style="margin-top:12px;font-size:15px" data-a="rewardDone" data-id="${r.id}" role="checkbox" aria-checked="${!!r.doneAt}"><span class="check ${r.doneAt ? 'on' : ''}">✓</span>${r.doneAt ? '보상 받음' : '보상을 받으면 체크하세요'}</button>${del(r)}</div></div>`).join('')
     if (!wait.length && !done.length) h += '<div class="empty">아직 열린 보상이 없어요</div>'
   }
@@ -840,7 +844,7 @@ function countUp(root) {
   })
 }
 const countNum = v => (v == null ? '—' : `<span data-count="${v}">${sign(v)}</span><small>kg</small>`)
-const tones = c => { const [h, s0] = hsl(c), s = Math.max(s0, 50), d = isDark(); return [accentOf(c), `hsl(${h},${s}%,${d ? 74 : 60}%)`, `hsl(${h},${s}%,${d ? 84 : 72}%)`] }
+const tones = c => [accentOf(c), 'var(--tick)', 'color-mix(in srgb, var(--tick) 50%, transparent)'] // 하나만 이끌고 나머지는 회색
 
 // 성과 링 세 개 (바깥부터 목표 달성, 기록률, 연속 기록)
 function rings(list, size = 140) {
@@ -868,7 +872,7 @@ function journey(pr, s, ac) {
     <line class="journey-now" x1="${x(s.first)}" x2="${x(s.last)}" y1="44" y2="44" stroke="${ac}" stroke-width="6" stroke-linecap="round" pathLength="1"/>
     <circle cx="${x(t)}" cy="44" r="7" fill="var(--card)" stroke="var(--label)" stroke-width="2.5"/>
     <circle cx="${x(s.last)}" cy="44" r="8" fill="${ac}" stroke="var(--card)" stroke-width="2.5"/>
-    <text x="${x(a)}" y="68" text-anchor="middle">시작 ${a}</text><text x="${x(t)}" y="68" text-anchor="middle" font-weight="800">목표 ${t}</text></svg>`
+    <text x="${x(a)}" y="68" text-anchor="middle">시작 ${a}</text><text x="${x(t)}" y="68" text-anchor="middle" font-weight="700">목표 ${t}</text></svg>`
 }
 
 const headline = ch => (ch == null ? '이번 기간 기록이 없어요' : ch < 0 ? `${-ch}kg 감량 성공` : ch === 0 ? '체중 유지 성공' : `${ch}kg 늘었어요`)
@@ -894,7 +898,7 @@ function personReport(p) {
   <section class="card gap rings-card">${rings(rs)}
     <div class="ring-legend">${rs.map(([, k, v, col]) => `<div><i style="background:${col}"></i><span>${k}</span><b class="num">${v}</b></div>`).join('')}</div></section>
   ${sel.length >= 2 ? `<section class="card gap"><div class="ba">${thumb(sel[0], md(sel[0].date))}${thumb(sel.at(-1), md(sel.at(-1).date))}</div></section>` : ''}
-  ${s.rewards.length ? `<div class="gap">${s.rewards.map(r => `<span class="chip-butter">${r.emoji} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
+  ${s.rewards.length ? `<div class="gap">${s.rewards.map(r => `<span class="chip-butter">${esc(r.emoji)} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
 }
 
 function coupleReport() {
@@ -915,7 +919,7 @@ function coupleReport() {
   <div class="card gap"><div class="between" style="margin-bottom:12px"><span class="card-t" style="color:var(--label)">함께 본 체중</span><div style="width:96px">${seg('repMode', R.mode, [['kg', 'kg'], ['pct', '%']])}</div></div>
     ${chart([line(a, sa), line(b, sb2)])}
     <div class="legend">${[a, b].map(p => `<span><i style="background:${accentOf(color(p))}"></i>${esc(nick(p))}</span>`).join('')}</div></div>
-  ${cr.length ? `<div class="gap">${cr.map(r => `<span class="chip-butter">${r.emoji} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
+  ${cr.length ? `<div class="gap">${cr.map(r => `<span class="chip-butter">${esc(r.emoji)} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
 }
 
 // ---------- 설정 ----------
@@ -926,14 +930,14 @@ const fmtBytes = b => (b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(2) + 'GB' : b >=
 function storageCard() {
   const ps = all('photo'), used = ps.reduce((a, x) => a + photoBytes(x), 0), pct = (used / STORAGE_LIMIT) * 100
   return `<div class="section"><div class="field"><span>사진 저장 공간${sb ? '' : ' (데모: 이 기기)'}</span><div class="card">
-    <div class="between"><b class="num" style="font-size:30px;font-weight:800;letter-spacing:-.04em">${pct > 0 && pct < 0.1 ? '0.1' : pct.toFixed(1)}<small style="font-size:17px">%</small></b><span class="muted">${fmtBytes(used)} / ${sb ? '1GB' : '약 5MB'}</span></div>
-    <div class="bar gap" style="--me-deep:${pct > 85 ? 'var(--red)' : 'var(--accent)'}"><i style="width:${Math.min(100, pct)}%"></i></div>
-    <p class="muted" style="margin:10px 0 0">두 사람 사진 ${ps.length}장${ps.length ? `, 장당 평균 ${fmtBytes(used / ps.length)}` : ''}</p></div></div></div>`
+    <div class="between"><b class="num" style="font-size:30px;font-weight:700;letter-spacing:-.04em">${pct > 0 && pct < 0.1 ? '0.1' : pct.toFixed(1)}<small style="font-size:17px">%</small></b><span class="muted">${fmtBytes(used)} / ${sb ? '1GB' : '약 5MB'}</span></div>
+    <div class="bar gap" style="--me-deep:${pct > 85 ? 'var(--red)' : 'var(--accent)'}"><i style="--p:${Math.min(100, Math.max(0, Math.min(100, pct)))}"></i></div>
+    <p class="muted" style="margin:12px 0 0">두 사람 사진 ${ps.length}장${ps.length ? `, 장당 평균 ${fmtBytes(used / ps.length)}` : ''}</p></div></div></div>`
 }
 function settings() {
   const pr = prof(S.me), t = localStorage.getItem('ez-theme') || 'system'
   S.color = pr.color
-  sheet(`<div class="center">${avatar(S.me, true, 'colorPrev').replace('class="avatar lg"', 'class="avatar lg" style="margin:0 auto"')}<h2 style="margin:10px 0 0">${esc(pr.nickname)}</h2><div class="muted">${PEOPLE[S.me]}</div></div>
+  sheet(`<div class="center">${avatar(S.me, true, 'colorPrev').replace('class="avatar lg"', 'class="avatar lg" style="margin:0 auto"')}<h2 style="margin:12px 0 0">${esc(pr.nickname)}</h2><div class="muted">${PEOPLE[S.me]}</div></div>
     <div class="section"><label class="field"><span>닉네임</span><input class="input" id="stN" maxlength="10" value="${esc(pr.nickname)}"></label>
     <div class="field"><span>프로필 색</span><div class="card">${palette(pr.color)}</div></div>
     <label class="field"><span>키</span><div class="input-unit" data-unit="cm"><input class="input" id="stH" type="number" inputmode="decimal" step="0.1" value="${pr.height ?? ''}"></div></label>
@@ -1149,7 +1153,7 @@ const A = {
   async reqNo(el) { await db.patch(el.dataset.id, x => ({ ...x, status: 'denied' })); render() },
   settleList() {
     const ps = periods().reverse()
-    sheet(`<h2>다이어트 정산서</h2><p class="muted" style="margin:-4px 4px 14px">${SETTLE_DAYS}일 단위로 자동 정산돼요</p><div class="list">${ps.map(x => `<button class="li chev" data-a="settleOpen" data-n="${x.no}"><span>${x.no}차</span><b class="grow" style="text-align:right">${md(x.from)} ~ ${md(x.to)}, ${SETTLE_DAYS}일</b></button>`).join('')}</div>`)
+    sheet(`<h2>다이어트 정산서</h2><p class="muted" style="margin:-4px 4px 16px">${SETTLE_DAYS}일 단위로 자동 정산돼요</p><div class="list">${ps.map(x => `<button class="li chev" data-a="settleOpen" data-n="${x.no}"><span>${x.no}차</span><b class="grow" style="text-align:right">${mdK(x.from)} ~ ${mdK(x.to)}</b></button>`).join('')}</div>`)
   },
   settleOpen(el) { const x = periods()[el.dataset.n - 1]; openReport({ kicker: `${x.no}차 정산`, title: `${x.no}차 다이어트 정산서`, from: x.from, to: x.to, persons: ['ire', 'jieun'] }) },
   repTab(el) { S.rep.tab = el.dataset.v; segSelect(el); $('#sheet .panel').scrollTo({ top: 0, behavior: 'smooth' }); paintReport() },
