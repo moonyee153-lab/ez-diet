@@ -484,11 +484,11 @@ function lock(p) {
 // ---------- 화면: 요약(홈) ----------
 function vHome() {
   const me = S.me, dd = ddaysFor(me)
-  const main = dd.find(d => diffDays(today(), d.end) >= 0), rest = dd.filter(d => d !== main)
+  const order = [...dd.filter(d => d.end >= today()), ...dd.filter(d => d.end < today()).reverse()]
   return `<div class="home-top">${nav('')}${hero()}</div>${notices()}
-  <div class="section"><div class="between"><h2>D-DAY</h2><button class="link sm" data-a="ddayNew" style="margin-bottom:12px">추가</button></div>
-    ${main ? ddayHero(main) : '<button class="card dday-hero empty" data-a="ddayNew"><div class="dday-num">D-?</div><div class="dday-title">목표일을 정해 보세요</div></button>'}
-    ${rest.length ? `<div class="pills gap">${rest.map(ddayPill).join('')}</div>` : ''}</div>
+  <div class="section"><div class="sec-h"><h2>D-DAY</h2><button class="link sm" data-a="ddayNew">추가</button></div>
+    ${order.length ? `<div class="dd-carousel" id="ddCar">${order.map(ddayHero).join('')}</div>${order.length > 1 ? `<div class="dd-dots" aria-hidden="true">${order.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`
+      : '<button class="card dday-hero empty" data-a="ddayNew"><div class="dday-num">D-?</div><div class="dday-title">목표일을 정해 보세요</div></button>'}</div>
   <div class="section"><h2>함께</h2>${together()}</div>`
 }
 
@@ -535,6 +535,11 @@ function haptic(strong) {
   document.head.append(l)
   l.click()
   l.remove()
+}
+function initCarousel() {
+  const c = $('#ddCar'), dots = document.querySelectorAll('.dd-dots i')
+  if (!c || !dots.length) return
+  c.onscroll = () => { const i = Math.round(c.scrollLeft / (c.firstElementChild.offsetWidth + 12)); dots.forEach((d, j) => d.classList.toggle('on', i === j)) }
 }
 function initRuler() {
   const r = $('#ruler')
@@ -596,19 +601,11 @@ function ddayHero(d) {
   const left = diffDays(today(), d.end), total = Math.max(1, diffDays(d.start, d.end)), passed = Math.min(total, Math.max(0, diffDays(d.start, today())))
   const dots = d.scope === 'couple' ? ['ire', 'jieun'] : [d.owner]
   return `<button class="card dday-hero" data-a="ddayOpen" data-id="${d.id}">
-    <div class="between"><span class="row" style="gap:8px"><span class="who-dots">${dots.map(p => `<i style="background:${deep(color(p))}"></i>`).join('')}</span><span class="muted">${d.scope === 'couple' ? '함께' : '나만'}</span></span><span class="muted">${passed + 1}일째</span></div>
-    <div class="dday-num num">${left === 0 ? 'D-DAY' : `D-${left}`}</div>
+    <div class="between"><span class="row" style="gap:8px"><span class="who-dots">${dots.map(p => `<i style="background:${deep(color(p))}"></i>`).join('')}</span><span class="muted">${d.scope === 'couple' ? '함께' : '나만'}</span></span><span class="muted">${left < 0 ? '결산 보기' : `${passed + 1}일째`}</span></div>
+    <div class="dday-num num">${left > 0 ? `D-${left}` : left === 0 ? 'D-DAY' : '완료'}</div>
     <div class="dday-title">${esc(d.title)}</div>
     <div class="bar" style="margin-top:16px"><i style="width:${(passed / total) * 100}%"></i></div>
     <div class="between muted" style="margin-top:8px"><span>${fmtD(d.start)}</span><span>${fmtD(d.end)}</span></div></button>`
-}
-
-function ddayPill(d) {
-  const left = diffDays(today(), d.end)
-  const big = left > 0 ? `D-${left}` : left === 0 ? 'D-DAY' : '완료'
-  const dots = d.scope === 'couple' ? ['ire', 'jieun'] : [d.owner]
-  return `<button class="dd ${left < 0 ? 'ended' : ''}" data-a="ddayOpen" data-id="${d.id}" aria-label="${d.scope === 'couple' ? '함께' : '나만'} ${esc(d.title)} ${big}">
-    <span class="who-dots">${dots.map(p => `<i style="background:${deep(color(p))}"></i>`).join('')}</span><b class="num">${big}</b><span>${esc(d.title)}</span></button>`
 }
 
 function together() {
@@ -617,8 +614,8 @@ function together() {
   if (st) {
     const n = periods().length, next = addDays(st, SETTLE_DAYS * (n + 1)), left = diffDays(today(), next)
     const isDay = n > 0 && diffDays(st, today()) % SETTLE_DAYS === 0
-    const right = isDay ? '<span class="badge-butter">오늘 정산데이</span>' : `<b>${n + 1}차까지 ${left}일</b>`
-    rows += n ? `<button class="li chev" data-a="settleList"><span>정산서</span>${right}</button>` : `<div class="li"><span>정산서</span>${right}</div>`
+    const right = isDay ? '<span class="badge-butter">오늘 정산데이</span>' : `<b>${n + 1}차까지 ${left}일<small>${SETTLE_DAYS}일 단위</small></b>`
+    rows += n ? `<button class="li chev" data-a="settleList"><span>다이어트 정산서</span>${right}</button>` : `<div class="li"><span>다이어트 정산서</span>${right}</div>`
   }
   if (prof(o)) {
     const k = myKnock(), vl = visitLeft()
@@ -816,7 +813,7 @@ function renderReport() {
   S.drawNow = true
   const R = S.rep
   const tabs = R.persons.length > 1 ? `<div class="gap">${seg('repTab', R.tab, [['couple', '커플'], ...R.persons.map(p => [p, esc(nick(p))])])}</div>` : ''
-  sheet(`<h1>${esc(R.title)}</h1><p class="sub" style="margin:4px 0 0">${fmtD(R.from)} ~ ${fmtD(R.to)}</p>
+  sheet(`<h1>${esc(R.title)}</h1><p class="sub" style="margin:4px 0 0">${fmtD(R.from)} ~ ${fmtD(R.to)}, ${diffDays(R.from, R.to) + 1}일 단위</p>
     ${tabs}<div id="repBody" class="gap rep-in">${reportBody()}</div>`, true)
   setTimeout(() => countUp($('#repBody') || $('#sheet')), 150)
 }
@@ -1085,10 +1082,10 @@ const A = {
     render(false)
     openDay(ds)
   },
-  calMove(el) { const [Y, M] = S.cal, d = new Date(Y, M + +el.dataset.v, 1); S.cal = [d.getFullYear(), d.getMonth()]; render() },
-  gMode(el) { S.gMode = el.dataset.v; render() },
-  gRange(el) { S.gRange = +el.dataset.v; render() },
-  pk(el) { S.pk = el.dataset.v; render() },
+  calMove(el) { const [Y, M] = S.cal, d = new Date(Y, M + +el.dataset.v, 1); S.cal = [d.getFullYear(), d.getMonth()]; swap() },
+  gMode(el) { S.gMode = el.dataset.v; swap() },
+  gRange(el) { S.gRange = +el.dataset.v; swap() },
+  pk(el) { S.pk = el.dataset.v; swap() },
   addPhoto(el) { S.upload = { date: el.dataset.d, kind: el.dataset.k }; $('#file').click() },
   photoOpen(el) {
     const x = items.get(el.dataset.id).data
@@ -1102,7 +1099,7 @@ const A = {
     closeSheet(); toast('삭제했어요'); render()
     db.removeFile(x.path).catch(err => console.warn('사진 파일 삭제 실패(기록은 지워짐)', err))
   },
-  rTab(el) { S.rTab = el.dataset.v; render() },
+  rTab(el) { S.rTab = el.dataset.v; swap() },
   rewardNew: rewardForm,
   rfEmoji(el) { S.rf.emoji = el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)) },
   rfType(el) { S.rf.title = $('#rfT').value; S.rf.value = $('#rfV')?.value; S.rf.type = el.dataset.v; sheet(rewardFormHtml()) },
@@ -1152,9 +1149,9 @@ const A = {
   async reqNo(el) { await db.patch(el.dataset.id, x => ({ ...x, status: 'denied' })); render() },
   settleList() {
     const ps = periods().reverse()
-    sheet(`<h2>정산서</h2><div class="list">${ps.map(x => `<button class="li chev" data-a="settleOpen" data-n="${x.no}"><span>${x.no}차 정산서</span><b class="grow" style="text-align:right">${md(x.from)} ~ ${md(x.to)}</b></button>`).join('')}</div>`)
+    sheet(`<h2>다이어트 정산서</h2><p class="muted" style="margin:-4px 4px 14px">${SETTLE_DAYS}일 단위로 자동 정산돼요</p><div class="list">${ps.map(x => `<button class="li chev" data-a="settleOpen" data-n="${x.no}"><span>${x.no}차</span><b class="grow" style="text-align:right">${md(x.from)} ~ ${md(x.to)}, ${SETTLE_DAYS}일</b></button>`).join('')}</div>`)
   },
-  settleOpen(el) { const x = periods()[el.dataset.n - 1]; openReport({ kicker: `${x.no}차 정산`, title: `${x.no}차 정산서`, from: x.from, to: x.to, persons: ['ire', 'jieun'] }) },
+  settleOpen(el) { const x = periods()[el.dataset.n - 1]; openReport({ kicker: `${x.no}차 정산`, title: `${x.no}차 다이어트 정산서`, from: x.from, to: x.to, persons: ['ire', 'jieun'] }) },
   repTab(el) { S.rep.tab = el.dataset.v; segSelect(el); $('#sheet .panel').scrollTo({ top: 0, behavior: 'smooth' }); paintReport() },
   repMode(el) { S.rep.mode = el.dataset.v; paintReport(true) },
   async knock() { await db.put('knock:' + uid(), 'knock', { from: S.me, to: other(S.me), status: 'pending', at: Date.now() }); toast('문을 두드렸어요'); render() },
@@ -1171,7 +1168,7 @@ const A = {
     await checkRewards()
     render()
   },
-  theme(el) { localStorage.setItem('ez-theme', el.dataset.v); smooth(applyTheme); segSelect(el); if (S.me) paintColor(color(S.tab === 'home' || S.tab === 'reward' ? S.me : who())) },
+  theme(el) { localStorage.setItem('ez-theme', el.dataset.v); applyTheme(); segSelect(el); if (S.me) paintColor(color(S.tab === 'home' || S.tab === 'reward' ? S.me : who())) },
   pinChange() { closeSheet(); startOb(S.me, ['pin', 'pin2'], true); render() },
   lockNow() { closeSheet(); S.me = null; S.screen = 'pick'; render() },
   async logout() { if (!confirm('이 기기에서 로그아웃할까요?')) return; await sb.auth.signOut(); localStorage.removeItem('ez-cache'); location.reload() },
@@ -1183,6 +1180,13 @@ const A = {
     render(false)
     toast('샘플 데이터를 채웠어요. 비밀번호는 둘 다 1234예요', 4000)
   },
+}
+
+// 같은 화면 안에서 내용만 바꿀 때: 화면 전체를 찍는 전환 없이, 바뀐 부분만 살짝 떠오르게
+function swap() {
+  S.forceDraw = true
+  render(false)
+  if (!reduced()) $('#root main')?.animate([{ opacity: 0.35, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.32,.72,0,1)' })
 }
 
 // ---------- 탭 바 ----------
@@ -1206,7 +1210,8 @@ function syncTabs() {
 let renderSeq = 0
 function render(animate = true, shake = false) {
   const seq = ++renderSeq // 늦게 도착한 이전 화면이 새 화면을 덮지 않게
-  S.drawNow = animate
+  S.drawNow = animate || S.forceDraw
+  S.forceDraw = false
   let html, p
   if (S.screen === 'login') html = vLogin()
   else if (S.screen === 'pick') html = vPick()
@@ -1227,7 +1232,7 @@ function render(animate = true, shake = false) {
     $('#root').innerHTML = html
     settleSegs($('#root'))
     syncTabs()
-    if (S.screen === 'app') { initRuler(); run(() => hydrate($('#root'))) }
+    if (S.screen === 'app') { initRuler(); initCarousel(); run(() => hydrate($('#root'))) }
   }
   animate ? smooth(paint) : paint()
 }
