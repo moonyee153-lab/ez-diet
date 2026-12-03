@@ -514,7 +514,7 @@ function hero() {
       <div class="track">${mk(pr.startWeight, '시작', '')}${mk(pr.targetWeight, '목표', 'goal')}<span class="pad"></span>${ticks}<span class="pad"></span></div></div><i class="needle"></i></div>
     <div class="between w-foot"><span>${left > 0 ? `목표까지 ${left}kg` : '목표 도달'}${st.now ? ` · ${st.now}일째 기록 중` : ''}</span><button class="link sm" data-a="typeW">직접 입력</button></div>
     <div class="btns gap"><button class="btn" id="heroSave" data-a="rulerSave" ${S.rulerV == null && saved != null ? 'hidden' : ''}>${saveLabel(v)}</button></div>
-    <button class="btn plain gap" data-a="${saved != null ? 'dayOpen' : 'entryForm'}" data-d="${today()}">${saved != null ? '오늘 기록 보기' : '식단과 컨디션도 기록하기'}</button>
+    <button class="btn plain gap" data-a="${saved != null ? 'dayOpen' : 'entryForm'}" data-d="${today()}">${saved != null ? '오늘 기록하기' : '식단과 컨디션도 기록하기'}</button>
   </div>`
 }
 function heroNote(v) {
@@ -669,7 +669,7 @@ function openDay(ds) {
     : '<div class="empty">이 날은 기록이 없어요</div>'
   if (mine || sel.length) h += `<div class="section"><h3>셀카</h3>${strip(sel, 'selfie')}</div>`
   if (mine || meal.length) h += `<div class="section"><h3>식단 사진</h3>${strip(meal, 'meal')}</div>`
-  if (mine && ds <= today()) h += `<button class="btn section" data-a="entryForm" data-d="${ds}">${e ? '기록 수정' : '기록하기'}</button>`
+  if (mine && ds <= today()) h += `<button class="btn section" data-a="entryForm" data-d="${ds}">기록하기</button>`
   sheet(h)
 }
 
@@ -737,30 +737,37 @@ function rewardState(r) {
   return u[me] && u[other(me)] ? 'done' : u[me] ? 'wait' : 'locked'
 }
 
+// 보상: 진행 중(아직 다 안 열림) / 받을 차례(열렸고 아직 안 받음) / 완료(받음)
 function vRewards() {
   const me = S.me, o = other(me)
   const list = all('reward').filter(r => r.scope === 'couple' || r.owner === me)
-  const locked = list.filter(r => rewardState(r) === 'locked'), wait = list.filter(r => rewardState(r) === 'wait')
-  const done = list.filter(r => rewardState(r) === 'done').sort((a, b) => Math.max(...Object.values(b.unlocked)) - Math.max(...Object.values(a.unlocked)))
+  const unlockedAt = r => Math.max(...Object.values(r.unlocked))
+  const going = list.filter(r => rewardState(r) !== 'done')
+  const ready = list.filter(r => rewardState(r) === 'done' && !r.doneAt).sort((a, b) => unlockedAt(b) - unlockedAt(a))
+  const done = list.filter(r => rewardState(r) === 'done' && r.doneAt).sort((a, b) => b.doneAt - a.doneAt)
+  if (!['locked', 'ready', 'done'].includes(S.rTab)) S.rTab = 'locked'
   const canDel = r => r.creator === me || r.owner === me
-  const head = r => `<div class="emo">${esc(r.emoji)}</div><div class="grow"><div class="between"><b style="font-weight:600">${esc(r.title)}</b>${scopeLabel(r)}</div><div class="muted">${rLabel(r)}</div>`
-  const del = r => (canDel(r) ? `<button class="link sm red" style="margin-top:12px" data-a="rewardDel" data-id="${r.id}">삭제</button>` : '')
-  let h = `${nav('보상')}${seg('rTab', S.rTab, [['locked', `잠김 ${locked.length}`], ['done', `해제됨 ${done.length + wait.length}`]])}<div class="gap"></div>`
+  const head = r => `<div class="emo">${esc(r.emoji)}</div><div class="grow"><div class="rw-title"><b>${esc(r.title)}</b>${scopeLabel(r)}</div><div class="muted">${rLabel(r)}</div></div>`
+  const bar = (g, who) => `<div class="bar" ${who ? `style="--me-deep:${deep(color(who))}"` : ''}><i style="--p:${Math.min(100, Math.max(0, g.ratio * 100))}"></i></div>`
+  const foot = (text, r) => `<div class="rw-foot"><span class="muted">${text}</span>${canDel(r) ? `<button class="link sm rw-del" data-a="rewardDel" data-id="${r.id}">삭제</button>` : ''}</div>`
+  let h = `${nav('보상')}${seg('rTab', S.rTab, [['locked', `진행 중 ${going.length}`], ['ready', `받을 차례 ${ready.length}`], ['done', `완료 ${done.length}`]])}<div class="gap"></div>`
   if (S.rTab === 'locked') {
-    h += locked.length ? locked.map(r => { const g = prog(r, me)
-      return `<div class="card reward locked">${head(r)}<div class="bar" style="margin:12px 0 8px"><i style="--p:${Math.min(100, Math.max(0, g.ratio * 100))}"></i></div>
-        <div class="muted">${g.left}${r.scope === 'couple' && r.unlocked?.[o] ? ` · ${esc(nick(o))}님은 이미 열었어요` : ''}</div>${del(r)}</div></div>` }).join('')
-      : '<div class="empty">잠긴 보상이 없어요</div>'
+    h += going.length ? going.map(r => {
+      const waiting = rewardState(r) === 'wait', g = prog(r, waiting ? o : me)
+      const text = waiting ? `나는 열었어요. ${esc(nick(o))}님은 ${g.left}` : `${g.left}${r.scope === 'couple' && r.unlocked?.[o] ? `, ${esc(nick(o))}님은 이미 열었어요` : ''}`
+      return `<div class="card reward ${waiting ? '' : 'locked'}"><div class="rw-top">${head(r)}</div>${bar(g, waiting ? o : null)}${foot(text, r)}</div>` }).join('')
+      : '<div class="empty">진행 중인 보상이 없어요<br>아래에서 새 보상을 만들어 보세요</div>'
+  } else if (S.rTab === 'ready') {
+    h += ready.length ? ready.map(r => `<div class="card reward unlocked"><div class="rw-top">${head(r)}</div>
+      <button class="btn rw-get" data-a="rewardDone" data-id="${r.id}">보상 받았어요</button>${foot(`${mdK(ymd(new Date(unlockedAt(r))))} 열림`, r)}</div>`).join('')
+      : '<div class="empty">받을 보상이 없어요</div>'
   } else {
-    if (wait.length) h += `<h3 style="padding:0 4px">${esc(nick(o))}님을 기다리는 중</h3>` + wait.map(r => { const g = prog(r, o)
-      return `<div class="card reward">${head(r)}<p style="margin:12px 0 8px;font-size:15px">나는 열었어요. ${esc(nick(o))}님은 ${g.left}</p>
-        <div class="bar" style="--me-deep:${deep(color(o))}"><i style="--p:${Math.min(100, Math.max(0, g.ratio * 100))}"></i></div>${del(r)}</div></div>` }).join('')
-    if (done.length) h += `<h3 style="padding:0 4px" class="${wait.length ? 'section' : ''}">보상 기록</h3>` + done.map(r => `<div class="card reward unlocked">${head(r)}
-        <div class="muted">${mdK(ymd(new Date(Math.max(...Object.values(r.unlocked)))))} 해제</div>
-        <button class="row" style="margin-top:12px;font-size:15px" data-a="rewardDone" data-id="${r.id}" role="checkbox" aria-checked="${!!r.doneAt}"><span class="check ${r.doneAt ? 'on' : ''}">✓</span>${r.doneAt ? '보상 받음' : '보상을 받으면 체크하세요'}</button>${del(r)}</div></div>`).join('')
-    if (!wait.length && !done.length) h += '<div class="empty">아직 열린 보상이 없어요</div>'
+    h += done.length ? `<div class="list">${done.map(r => `<div class="li rw-done"><span class="emo-sm">${esc(r.emoji)}</span><span class="grow">${esc(r.title)}<small>${rLabel(r)}</small></span>
+      <button class="link sm" data-a="rewardDone" data-id="${r.id}" aria-label="${esc(r.title)} 받지 않음으로 되돌리기"><b>${mdK(ymd(new Date(r.doneAt)))}</b></button></div>`).join('')}</div>
+      <p class="muted center gap">날짜를 누르면 받을 차례로 되돌릴 수 있어요</p>`
+      : '<div class="empty">아직 받은 보상이 없어요</div>'
   }
-  return h + `<button class="btn gap" data-a="rewardNew">보상 만들기</button>`
+  return h + (S.rTab === 'locked' ? `<button class="btn gap" data-a="rewardNew">보상 만들기</button>` : '')
 }
 
 function rewardForm() {
@@ -1118,8 +1125,8 @@ const A = {
     await checkRewards()
     render()
   },
-  async rewardDone(el) { await db.patch(el.dataset.id, d => ({ ...d, doneAt: d.doneAt ? null : Date.now() })); render() },
-  async rewardDel(el) { if (!confirm('이 보상을 삭제할까요?')) return; await db.del(el.dataset.id); render() },
+  async rewardDone(el) { let now; await db.patch(el.dataset.id, d => ((now = !d.doneAt), { ...d, doneAt: now ? Date.now() : null })); toast(now ? '완료로 옮겼어요' : '받을 차례로 되돌렸어요'); swap() },
+  async rewardDel(el) { if (!confirm('이 보상을 삭제할까요?')) return; await db.del(el.dataset.id); swap() },
   ddayNew() { ddayForm() },
   ddayOpen(el) { ddayOpen(el.dataset.id) },
   ddayEdit(el) { ddayForm(el.dataset.id) },

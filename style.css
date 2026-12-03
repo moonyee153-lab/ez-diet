@@ -550,3 +550,17 @@ h1 { letter-spacing: -0.02em; } h2 { letter-spacing: -0.01em; }
 /* 15. 컨디션 선 아이콘 */
 .emoji-pick .mood-ic { color: var(--label2); }
 .emoji-pick button.on .mood-ic { color: var(--blue); }
+
+/* 보상 카드 정리 */
+.reward { display: block; }
+.rw-top { display: flex; gap: 12px; align-items: center; }
+.rw-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rw-title b { font-weight: 600; font-size: 17px; }
+.reward .bar { margin-top: 16px; }
+.rw-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.rw-del { color: var(--label3); }
+.rw-get { margin-top: 16px; }
+.rw-done .emo-sm { font-size: 22px; width: 32px; text-align: center; flex: none; }
+.rw-done .grow { display: flex; flex-direction: column; }
+.rw-done small { font-size: 13px; color: var(--label2); }
+.rw-done b { font-weight: 500; color: var(--label2); }
