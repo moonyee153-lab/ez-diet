@@ -217,7 +217,8 @@ async function hydrate(root) {
   imgs.forEach(i => { i.onerror = () => i.closest('.thumb')?.classList.add('broken'); const c = urlCache.get(i.dataset.p); if (c && i.getAttribute('src') !== c.u) i.src = c.u })
 }
 
-async function compress(file, max = 1600, q = 0.82) {
+// 사진은 올릴 때 자동으로 줄여요: 긴 쪽 1280px, 장당 300KB 이하가 될 때까지 화질을 조금씩 낮춰요
+async function compress(file, max = 1280, q = 0.8) {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
@@ -228,7 +229,10 @@ async function compress(file, max = 1600, q = 0.82) {
     c.width = Math.round(img.naturalWidth * s)
     c.height = Math.round(img.naturalHeight * s)
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-    return await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('사진을 읽지 못했어요'))), 'image/jpeg', q))
+    const toBlob = qq => new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('사진을 읽지 못했어요'))), 'image/jpeg', qq))
+    let blob = await toBlob(q)
+    while (blob.size > 300e3 && q > 0.5) blob = await toBlob((q -= 0.1))
+    return blob
   } finally { URL.revokeObjectURL(url) }
 }
 
@@ -304,7 +308,9 @@ function periods() {
 }
 
 // ---------- 차트 (SVG) ----------
+let chartN = 0
 function chart(series, { target, h = 190 } = {}) {
+  const gid = 'glow' + ++chartN
   const pts = series.flatMap(s => s.pts)
   if (!pts.length) return '<div class="empty">아직 체중 기록이 없어요</div>'
   const W = 340, H = h, L = 34, R = 6, T = 10, B = 22
@@ -330,9 +336,14 @@ function chart(series, { target, h = 190 } = {}) {
     // 선이 하나뿐이면 아래를 옅게 채워요
     if (solo && s.pts.length > 1) g += `<g opacity=".12"><path class="area" d="${d}L${x(s.pts.at(-1).d)} ${H - B}L${x(s.pts[0].d)} ${H - B}Z" fill="${s.color}"/></g>`
     g += `<path class="line" pathLength="1" d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`
-    if (s.pts.length <= 31) g += s.pts.map((p, i) => `<circle class="dot" style="--i:${i}" cx="${x(p.d)}" cy="${y(p.v)}" r="2.8" fill="${s.color}"/>`).join('')
+    // 꼭짓점: 은은하게 빛나는 점, 마지막 점은 천천히 숨 쉬듯 빛나요
+    if (s.pts.length <= 31) g += s.pts.slice(0, -1).map((p, i) => `<circle class="dot" filter="url(#${gid})" style="--i:${i}" cx="${x(p.d)}" cy="${y(p.v)}" r="2.6" fill="${s.color}"/>`).join('')
+    const last = s.pts.at(-1), n = s.pts.length <= 31 ? s.pts.length - 1 : 0
+    g += `<g class="tip" style="--i:${n};color:${s.color}"><circle class="halo" cx="${x(last.d)}" cy="${y(last.v)}" r="4" fill="currentColor"/>
+      <circle cx="${x(last.d)}" cy="${y(last.v)}" r="4.2" fill="currentColor" filter="url(#${gid})"/><circle cx="${x(last.d)}" cy="${y(last.v)}" r="1.6" fill="var(--card)"/></g>`
   }
-  return `<svg class="chart ${S.drawNow ? 'draw' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="체중 그래프">${g}</svg>`
+  return `<svg class="chart ${S.drawNow ? 'draw' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="체중 그래프">
+    <defs><filter id="${gid}" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="b"/><feComponentTransfer in="b" result="s"><feFuncA type="linear" slope=".8"/></feComponentTransfer><feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${g}</svg>`
 }
 
 // ---------- 공용 조각 ----------
@@ -863,53 +874,30 @@ function journey(pr, s, ac) {
     <text x="${x(a)}" y="68" text-anchor="middle">시작 ${a}</text><text x="${x(t)}" y="68" text-anchor="middle" font-weight="800">목표 ${t}</text></svg>`
 }
 
-function cheer(change) {
-  if (change == null) return '이 기간엔 체중 기록이 없었어요.'
-  return change < 0 ? '꾸준함이 만든 결과예요. 정말 잘했어요.' : change === 0 ? '유지하는 것도 실력이에요.' : '괜찮아요. 다음 기간에 다시 시작해요.'
-}
 const headline = ch => (ch == null ? '이번 기간 기록이 없어요' : ch < 0 ? `${-ch}kg 감량 성공` : ch === 0 ? '체중 유지 성공' : `${ch}kg 늘었어요`)
 
-function dayDots(p, R, ac) {
-  const end = R.to < today() ? R.to : today(), rec = new Set(recordDates(p))
-  const days = Array.from({ length: diffDays(R.from, R.to) + 1 }, (_, i) => addDays(R.from, i)), weekly = days.length > 35
-  const dots = weekly
-    ? Array.from({ length: Math.ceil(days.length / 7) }, (_, w) => {
-        const wk = days.slice(w * 7, w * 7 + 7), past = wk.filter(d => d <= end), n = past.filter(d => rec.has(d)).length
-        return past.length ? `<i class="${n ? 'on' : ''}" style="opacity:${n ? 0.25 + 0.75 * (n / past.length) : 1}"></i>` : '<i class="future"></i>'
-      }).join('')
-    : days.map(d => `<i class="${rec.has(d) ? 'on' : ''}${d > end ? ' future' : ''}"></i>`).join('')
-  return { weekly, html: `<div class="day-dots" style="--ra:${ac}">${dots}</div>` }
+// 감량했을 때 한 번 터지는 축하 조각
+function confetti() {
+  if (reduced()) return ''
+  let seed = 3
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const cols = ['var(--butter)', '#FFFFFF', 'var(--hi)', 'color-mix(in srgb, var(--butter) 60%, #fff)']
+  return `<div class="confetti" aria-hidden="true">${Array.from({ length: 28 }, (_, i) =>
+    `<i style="--x:${(rnd() * 100).toFixed(1)}%;--d:${(0.15 + rnd() * 0.5).toFixed(2)}s;--y:${(220 + rnd() * 160).toFixed(0)}px;--r:${(rnd() * 360).toFixed(0)}deg;--c:${cols[i % 4]}"></i>`).join('')}</div>`
 }
 
 function personReport(p) {
-  const R = S.rep, s = stats(p, R.from, R.to), pr = prof(p), c = color(p), at = accentTextOf(c), ac = accentOf(c), sel = s.selfies
-  const rs = ringStats(p, s), dd = dayDots(p, R, ac)
-  let best = null // 가장 많이 빠진 7일
-  for (let i = 0; i < s.es.length; i++) for (let j = i + 1; j < s.es.length && diffDays(s.es[i].date, s.es[j].date) <= 6; j++) {
-    const d = r1(s.es[j].weight - s.es[i].weight)
-    if (!best || d < best.d) best = { d, from: s.es[i].date, to: s.es[j].date }
-  }
-  const lowE = s.es.find(e => e.weight === s.low)
-  return `<section class="rep-hero" style="--rc:${softOf(c)};--ra:${at}">
+  const R = S.rep, s = stats(p, R.from, R.to), pr = prof(p), c = color(p), ac = accentOf(c), sel = s.selfies, rs = ringStats(p, s)
+  return `<section class="rep-hero solid" style="--hc:${ac};--hi:${ink(ac)}">${s.change < 0 ? confetti() : ''}
     <div class="rep-kicker">${esc(nick(p))}의 ${esc(R.kicker)}</div>
     <div class="rep-head">${headline(s.change)}</div>
     <div class="rep-num">${countNum(s.change)}</div>
     <div class="rep-sub">${s.pct != null ? `${sign(s.pct)}%, ` : ''}${s.total}일 동안</div>
-    ${journey(pr, s, ac)}
-    <p class="rep-cheer">${cheer(s.change)}</p></section>
+    ${journey(pr, s, 'var(--hi)')}</section>
   <section class="card gap rings-card">${rings(rs)}
     <div class="ring-legend">${rs.map(([, k, v, col]) => `<div><i style="background:${col}"></i><span>${k}</span><b class="num">${v}</b></div>`).join('')}</div></section>
-  <h3 class="section">하이라이트</h3>
-  <div class="list">
-    ${best && best.d < 0 ? `<div class="li"><span>가장 많이 빠진 일주일</span><b>${best.d}kg, ${md(best.from)}~${md(best.to)}</b></div>` : ''}
-    ${lowE ? `<div class="li"><span>최저 체중</span><b>${s.low}kg, ${md(lowE.date)}</b></div>` : ''}
-    <div class="li"><span>기록한 날</span><b>${s.recDays} / ${s.total}일</b></div>
-    <div class="li"><span>남긴 사진</span><b>셀카 ${sel.length}, 식단 ${s.meals}</b></div>
-  </div>
-  <section class="card gap"><div class="card-h"><span class="card-t" style="color:${at}">매일의 기록${dd.weekly ? ' (주별)' : ''}</span></div>${dd.html}</section>
-  <div class="card gap"><div class="card-h"><span class="card-t" style="color:${at}">체중 변화</span></div>${chart([{ color: ac, pts: s.es.map(e => ({ d: e.date, v: e.weight })) }])}</div>
-  ${sel.length >= 2 ? `<div class="card gap"><div class="card-h"><span class="card-t" style="color:${at}">처음과 지금</span></div><div class="ba">${thumb(sel[0], md(sel[0].date))}${thumb(sel.at(-1), md(sel.at(-1).date))}</div></div>` : ''}
-  ${s.rewards.length ? `<h3 class="section">이 기간에 연 보상</h3><div>${s.rewards.map(r => `<span class="chip-butter">${r.emoji} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
+  ${sel.length >= 2 ? `<section class="card gap"><div class="ba">${thumb(sel[0], md(sel[0].date))}${thumb(sel.at(-1), md(sel.at(-1).date))}</div></section>` : ''}
+  ${s.rewards.length ? `<div class="gap">${s.rewards.map(r => `<span class="chip-butter">${r.emoji} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
 }
 
 function coupleReport() {
@@ -923,20 +911,28 @@ function coupleReport() {
   const cr = all('reward').filter(r => r.scope === 'couple' && rewardState(r) === 'done' && Math.max(...Object.values(r.unlocked)) >= toDate(R.from).getTime())
   const ringCol = (p, s) => { const rs = ringStats(p, s)
     return `<div class="rc-col">${rings(rs, 112)}<b>${esc(nick(p))}</b>${rs.map(([, k, v, col]) => `<div class="rc-row"><i style="background:${col}"></i>${k}<span class="num">${v}</span></div>`).join('')}</div>` }
-  return `<section class="rep-split">${half(a, sa)}
+  return `<section class="rep-split" style="--hi:#fff">${sum < 0 ? confetti() : ''}${half(a, sa)}
     <div class="rs-seam"><span>둘이 합쳐</span><b class="rs-sum num">${countNum(sum)}</b></div>
     ${half(b, sb2)}</section>
-  <p class="rep-cheer center">${cheer(sum)}</p>
-  <h3 class="section">둘의 성과</h3>
-  <section class="card couple-rings">${ringCol(a, sa)}${ringCol(b, sb2)}</section>
+  <section class="card gap couple-rings">${ringCol(a, sa)}${ringCol(b, sb2)}</section>
   <div class="card gap"><div class="between" style="margin-bottom:12px"><span class="card-t" style="color:var(--label)">함께 본 체중</span><div style="width:96px">${seg('repMode', R.mode, [['kg', 'kg'], ['pct', '%']])}</div></div>
     ${chart([line(a, sa), line(b, sb2)])}
-    <div class="legend">${[a, b].map(p => `<span><i style="background:${accentOf(color(p))}"></i>${esc(nick(p))}</span>`).join('')}</div>
-    ${pct ? '<p class="muted" style="margin:8px 0 0">각자 기간 첫 기록 대비 변화율이라 공평하게 비교돼요.</p>' : ''}</div>
-  ${cr.length ? `<h3 class="section">함께 연 보상</h3><div>${cr.map(r => `<span class="chip-butter">${r.emoji} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
+    <div class="legend">${[a, b].map(p => `<span><i style="background:${accentOf(color(p))}"></i>${esc(nick(p))}</span>`).join('')}</div></div>
+  ${cr.length ? `<div class="gap">${cr.map(r => `<span class="chip-butter">${r.emoji} ${esc(r.title)}</span>`).join('')}</div>` : ''}`
 }
 
 // ---------- 설정 ----------
+// 사진 저장 공간: Supabase 무료 1GB(두 사람 합계). 데모는 이 기기 저장소 약 5MB.
+const STORAGE_LIMIT = sb ? 1024 ** 3 : 5 * 1024 ** 2
+const photoBytes = x => x.size ?? (x.path?.startsWith('data:') ? x.path.length * 0.75 : 250e3) // 크기 기록이 없는 옛 사진은 250KB로 어림
+const fmtBytes = b => (b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(2) + 'GB' : b >= 1024 ** 2 ? (b / 1024 ** 2).toFixed(1) + 'MB' : Math.round(b / 1024) + 'KB')
+function storageCard() {
+  const ps = all('photo'), used = ps.reduce((a, x) => a + photoBytes(x), 0), pct = (used / STORAGE_LIMIT) * 100
+  return `<div class="section"><div class="field"><span>사진 저장 공간${sb ? '' : ' (데모: 이 기기)'}</span><div class="card">
+    <div class="between"><b class="num" style="font-size:30px;font-weight:800;letter-spacing:-.04em">${pct > 0 && pct < 0.1 ? '0.1' : pct.toFixed(1)}<small style="font-size:17px">%</small></b><span class="muted">${fmtBytes(used)} / ${sb ? '1GB' : '약 5MB'}</span></div>
+    <div class="bar gap" style="--me-deep:${pct > 85 ? 'var(--red)' : 'var(--accent)'}"><i style="width:${Math.min(100, pct)}%"></i></div>
+    <p class="muted" style="margin:10px 0 0">두 사람 사진 ${ps.length}장${ps.length ? `, 장당 평균 ${fmtBytes(used / ps.length)}` : ''}</p></div></div></div>`
+}
 function settings() {
   const pr = prof(S.me), t = localStorage.getItem('ez-theme') || 'system'
   S.color = pr.color
@@ -947,6 +943,7 @@ function settings() {
     <label class="field"><span>시작 체중</span><div class="input-unit" data-unit="kg"><input class="input" id="stS" type="number" inputmode="decimal" step="0.1" value="${pr.startWeight}"></div></label>
     <label class="field"><span>목표 체중</span><div class="input-unit" data-unit="kg"><input class="input" id="stT" type="number" inputmode="decimal" step="0.1" value="${pr.targetWeight}"></div></label>
     <button class="btn" data-a="setSave">저장</button></div>
+    ${storageCard()}
     <div class="section"><div class="field"><span>화면 모드</span>${seg('theme', t, [['system', '자동'], ['light', '라이트'], ['dark', '다크']])}</div></div>
     <div class="list section">
       <button class="li chev" data-a="pinChange"><span>비밀번호 변경</span></button>
@@ -1263,7 +1260,7 @@ $('#file').addEventListener('change', e => run(async () => {
     const blob = await compress(f)
     const id = uid()
     const path = await db.upload(`${S.me}/${date}/${id}.jpg`, blob)
-    await db.put('photo:' + id, 'photo', { person: S.me, date, kind, path, at: Date.now() })
+    await db.put('photo:' + id, 'photo', { person: S.me, date, kind, path, at: Date.now(), size: blob.size })
   }
   if (files.length) toast('사진을 올렸어요')
   render(false)
