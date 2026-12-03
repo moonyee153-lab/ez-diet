@@ -313,7 +313,7 @@ function periods() {
 
 // ---------- 차트 (SVG) ----------
 let chartN = 0
-function chart(series, { target, h = 190 } = {}) {
+function chart(series, { target, h = 190, notes = [] } = {}) {
   const gid = 'glow' + ++chartN
   const pts = series.flatMap(s => s.pts)
   if (!pts.length) return '<div class="empty">아직 체중 기록이 없어요</div>'
@@ -333,12 +333,19 @@ function chart(series, { target, h = 190 } = {}) {
   g += `<text x="${L}" y="${H - 4}">${md(d0)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${md(d1)}</text>`
   if (target != null) g += `<line x1="${L}" x2="${W - R}" y1="${y(target)}" y2="${y(target)}" stroke="var(--label3)" stroke-width="1" stroke-dasharray="3 3"/>`
   const solo = series.filter(s => !s.dash && s.pts.length).length === 1
+  // 점들을 부드러운 곡선으로 잇기(캣멀-롬)
+  const curve = ps => ps.map((p, i) => {
+    const X = +x(p.d), Y = +y(p.v)
+    if (!i) return `M${X} ${Y}`
+    const a = ps[i - 2] || ps[i - 1], b = ps[i - 1], c = ps[i + 1] || p, bx = +x(b.d), by = +y(b.v)
+    return `C${(bx + (X - +x(a.d)) / 6).toFixed(1)} ${(by + (Y - +y(a.v)) / 6).toFixed(1)} ${(X - (+x(c.d) - bx) / 6).toFixed(1)} ${(Y - (+y(c.v) - by) / 6).toFixed(1)} ${X} ${Y}`
+  }).join('')
   for (const s of series) {
     if (!s.pts.length) continue
-    const d = s.pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.d)} ${y(p.v)}`).join('')
+    const d = curve(s.pts)
     if (s.dash) { g += `<g opacity=".28"><path class="trend" d="${d}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></g>`; continue }
     // 선이 하나뿐이면 아래를 옅게 채워요
-    if (solo && s.pts.length > 1) g += `<g opacity=".12"><path class="area" d="${d}L${x(s.pts.at(-1).d)} ${H - B}L${x(s.pts[0].d)} ${H - B}Z" fill="${s.color}"/></g>`
+    if (solo && s.pts.length > 1) g += `<linearGradient id="${gid}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".22"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient><path class="area" d="${d}L${x(s.pts.at(-1).d)} ${H - B}L${x(s.pts[0].d)} ${H - B}Z" fill="url(#${gid}a)"/>`
     g += `<path class="line" pathLength="1" d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`
     // 꼭짓점: 은은하게 빛나는 점, 마지막 점은 천천히 숨 쉬듯 빛나요
     if (s.pts.length <= 31) g += s.pts.slice(0, -1).map((p, i) => `<circle class="dot" filter="url(#${gid})" style="--i:${i}" cx="${x(p.d)}" cy="${y(p.v)}" r="2.6" fill="${s.color}"/>`).join('')
@@ -346,6 +353,7 @@ function chart(series, { target, h = 190 } = {}) {
     g += `<g class="tip" style="--i:${n};color:${s.color}"><circle class="halo" cx="${x(last.d)}" cy="${y(last.v)}" r="4" fill="currentColor"/>
       <circle cx="${x(last.d)}" cy="${y(last.v)}" r="4.2" fill="currentColor" filter="url(#${gid})"/><circle cx="${x(last.d)}" cy="${y(last.v)}" r="1.6" fill="var(--card)"/></g>`
   }
+  for (const n of notes) g += `<text class="note" x="${Math.min(W - R - 30, Math.max(L + 30, +x(n.d)))}" y="${+y(n.v) + (n.below ? 16 : -10)}" text-anchor="middle">${n.text}</text>`
   return `<svg class="chart ${S.drawNow ? 'draw' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="체중 그래프">
     <defs><filter id="${gid}" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="b"/><feComponentTransfer in="b" result="s"><feFuncA type="linear" slope=".8"/></feComponentTransfer><feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${g}</svg>`
 }
@@ -400,6 +408,7 @@ function vLogin() {
   <div class="spacer"></div><button class="btn" data-a="login">로그인</button></div>`
 }
 
+const wa = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return c < 0 || c > 11171 || c % 28 === 0 ? '와' : '과' }
 // 받침에 맞는 '로/으로' (ㄹ 받침은 '로')
 const ro = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; if (c < 0 || c > 11171) return '로'; const j = c % 28; return j === 0 || j === 8 ? '로' : '으로' }
 // 인트로: 화면을 두 사람의 색으로 반씩 나눠요. 내 쪽을 눌러 들어가요.
@@ -507,12 +516,12 @@ function hero() {
   for (let i = lo * 10; i <= hi * 10; i++) ticks += `<i class="t${i % 10 === 0 ? ' maj' : i % 5 === 0 ? ' mid' : ''}">${i % 10 === 0 ? `<b>${i / 10}</b>` : ''}</i>`
   const mk = (w, label, cls) => `<span class="mk ${cls}" style="--x:${Math.round((w - lo) * 10) * TICK + TICK / 2}px">${label}</span>`
   const left = r1(cur - pr.targetWeight), st = streakInfo(recordDates(me))
-  return `<div class="hero-w">
-    <div class="w-num ${saved == null && S.rulerV == null ? 'pending' : ''}" id="heroW">${v}<small>kg</small></div>
-    <p class="w-note" id="heroNote">${heroNote(v)}</p>
+  return `<div class="hero-w"><div class="scale">
+    <div class="lcd"><div class="w-num ${saved == null && S.rulerV == null ? 'pending' : ''}" id="heroW">${v}<small>kg</small></div>
+    <p class="w-note" id="heroNote">${heroNote(v)}</p></div>
     <div class="ruler-wrap"><div class="ruler" id="ruler" data-v="${v}" role="slider" aria-label="오늘 체중" aria-valuemin="${lo}" aria-valuemax="${hi}" aria-valuenow="${v}" tabindex="0">
       <div class="track">${mk(pr.startWeight, '시작', '')}${mk(pr.targetWeight, '목표', 'goal')}<span class="pad"></span>${ticks}<span class="pad"></span></div></div><i class="needle"></i></div>
-    <div class="between w-foot"><span>${left > 0 ? `목표까지 ${left}kg` : '목표 도달'}${st.now ? ` · ${st.now}일째 기록 중` : ''}</span><button class="link sm" data-a="typeW">직접 입력</button></div>
+    <div class="between w-foot"><span>${left > 0 ? `목표까지 ${left}kg` : '목표 도달'}${st.now ? ` · ${st.now}일째 기록 중` : ''}</span><button class="link sm" data-a="typeW">직접 입력</button></div></div>
     <div class="btns gap"><button class="btn" id="heroSave" data-a="rulerSave" ${S.rulerV == null && saved != null ? 'hidden' : ''}>${saveLabel(v)}</button></div>
     <button class="btn plain gap" data-a="${saved != null ? 'dayOpen' : 'entryForm'}" data-d="${today()}">${saved != null ? '오늘 기록하기' : '식단과 컨디션도 기록하기'}</button>
   </div>`
@@ -604,12 +613,12 @@ const ddaysFor = p => all('dday').filter(d => d.scope === 'couple' || d.owner ==
 function ddayHero(d) {
   const left = diffDays(today(), d.end), total = Math.max(1, diffDays(d.start, d.end)), passed = Math.min(total, Math.max(0, diffDays(d.start, today())))
   const dots = d.scope === 'couple' ? ['ire', 'jieun'] : [d.owner]
-  return `<button class="card dday-hero" data-a="ddayOpen" data-id="${d.id}">
-    <div class="between"><span class="row" style="gap:8px"><span class="who-dots">${dots.map(p => `<i style="background:${deep(color(p))}"></i>`).join('')}</span><span class="muted">${d.scope === 'couple' ? '함께' : '나만'}</span></span><span class="muted">${left < 0 ? '결산 보기' : `${passed + 1}일째`}</span></div>
+  return `<button class="card dday-hero cal-page" data-a="ddayOpen" data-id="${d.id}"><span class="cal-rings" aria-hidden="true"><i></i><i></i></span>
+    <div class="cal-band"><span class="row" style="gap:8px"><span class="who-dots">${dots.map(p => `<i style="background:${deep(color(p))}"></i>`).join('')}</span>${d.scope === 'couple' ? '함께' : '나만'}</span><span>${left < 0 ? '결산 보기' : `${passed + 1}일째`}</span></div><div class="cal-body">
     <div class="dday-num num">${left > 0 ? `D-${left}` : left === 0 ? 'D-DAY' : '완료'}</div>
     <div class="dday-title">${esc(d.title)}</div>
     <div class="bar" style="margin-top:16px"><i style="--p:${Math.min(100, Math.max(0, (passed / total) * 100))}"></i></div>
-    <div class="between muted" style="margin-top:8px"><span>${fmtD(d.start)}</span><span>${fmtD(d.end)}</span></div></button>`
+    <div class="between muted" style="margin-top:8px"><span>${fmtD(d.start)}</span><span>${fmtD(d.end)}</span></div></div></button>`
 }
 
 function together() {
@@ -698,7 +707,7 @@ function vGraph() {
   return `${nav('그래프')}${visitBanner()}<div class="card">${seg('gRange', S.gRange, [[7, '주'], [30, '월'], [90, '3개월'], [0, '전체']])}
     <div class="between" style="margin:16px 0 4px"><div><div class="muted">현재</div><div class="big">${val(cur)}<small>${pct ? '%' : 'kg'}</small></div></div>
     <div style="width:96px">${seg('gMode', S.gMode, [['kg', 'kg'], ['pct', '%']])}</div></div>
-    <div style="margin-top:12px">${chart([{ color: c, pts: trend, dash: true }, { color: c, pts }], { target: val(pr.targetWeight) })}</div>
+    <div style="margin-top:12px">${chart([{ color: c, pts: trend, dash: true }, { color: c, pts }], { target: val(pr.targetWeight), h: 230, notes: graphNotes(es, val) })}</div>
     <div class="legend"><span><i style="background:${c}"></i>체중</span><span><i style="background:${c};opacity:.3"></i>7일 평균</span><span><i style="background:var(--label3)"></i>목표</span></div></div>
     <p class="muted" style="margin:8px 4px 0">${pct ? '시작 체중 대비 변화율이에요.' : '옅은 선은 하루하루의 출렁임을 걸러낸 7일 평균이에요.'}</p>
     <div class="list section">
@@ -708,6 +717,14 @@ function vGraph() {
       <div class="li"><span>최저</span><b>${low}kg</b></div>
       ${bmi ? `<div class="li"><span>BMI</span><b>${bmi}</b></div>` : ''}
     </div>`
+}
+
+// 그래프가 이야기를 하게: 시작점과 최저점에 작은 주석
+function graphNotes(es, val) {
+  if (es.length < 3) return []
+  const low = es.reduce((a, e) => (e.weight < a.weight ? e : a)), first = es[0], out = [{ d: first.date, v: val(first.weight), text: `시작 ${first.weight}` }]
+  if (low !== es.at(-1) && low !== first) out.push({ d: low.date, v: val(low.weight), text: `최저 ${low.weight}, ${mdK(low.date)}`, below: true })
+  return out
 }
 
 // ---------- 화면: 사진 ----------
@@ -738,6 +755,7 @@ function rewardState(r) {
 }
 
 // 보상: 진행 중(아직 다 안 열림) / 받을 차례(열렸고 아직 안 받음) / 완료(받음)
+// 보상: 진행 중(아직 다 안 열림) / 받을 차례(열렸고 아직 안 받음) / 완료(받음). 하나하나가 절취선 있는 쿠폰이에요.
 function vRewards() {
   const me = S.me, o = other(me)
   const list = all('reward').filter(r => r.scope === 'couple' || r.owner === me)
@@ -747,24 +765,23 @@ function vRewards() {
   const done = list.filter(r => rewardState(r) === 'done' && r.doneAt).sort((a, b) => b.doneAt - a.doneAt)
   if (!['locked', 'ready', 'done'].includes(S.rTab)) S.rTab = 'locked'
   const canDel = r => r.creator === me || r.owner === me
-  const head = r => `<div class="emo">${esc(r.emoji)}</div><div class="grow"><div class="rw-title"><b>${esc(r.title)}</b>${scopeLabel(r)}</div><div class="muted">${rLabel(r)}</div></div>`
+  const head = r => `<div class="rw-title"><b>${esc(r.title)}</b>${scopeLabel(r)}</div><div class="muted">${rLabel(r)}</div>`
   const bar = (g, who) => `<div class="bar" ${who ? `style="--me-deep:${deep(color(who))}"` : ''}><i style="--p:${Math.min(100, Math.max(0, g.ratio * 100))}"></i></div>`
   const foot = (text, r) => `<div class="rw-foot"><span class="muted">${text}</span>${canDel(r) ? `<button class="link sm rw-del" data-a="rewardDel" data-id="${r.id}">삭제</button>` : ''}</div>`
+  const coupon = (r, state, body) => `<div class="cp-wrap"><div class="coupon ${state}"><div class="cp-stub"><span>${esc(r.emoji)}</span></div><div class="cp-body">${head(r)}${body}</div>${state === 'done' ? '<i class="stamp" aria-hidden="true">받음</i>' : ''}</div></div>`
   let h = `${nav('보상')}${seg('rTab', S.rTab, [['locked', `진행 중 ${going.length}`], ['ready', `받을 차례 ${ready.length}`], ['done', `완료 ${done.length}`]])}<div class="gap"></div>`
   if (S.rTab === 'locked') {
     h += going.length ? going.map(r => {
       const waiting = rewardState(r) === 'wait', g = prog(r, waiting ? o : me)
       const text = waiting ? `나는 열었어요. ${esc(nick(o))}님은 ${g.left}` : `${g.left}${r.scope === 'couple' && r.unlocked?.[o] ? `, ${esc(nick(o))}님은 이미 열었어요` : ''}`
-      return `<div class="card reward ${waiting ? '' : 'locked'}"><div class="rw-top">${head(r)}</div>${bar(g, waiting ? o : null)}${foot(text, r)}</div>` }).join('')
+      return coupon(r, waiting ? 'wait' : 'locked', `${bar(g, waiting ? o : null)}${foot(text, r)}`) }).join('')
       : '<div class="empty">진행 중인 보상이 없어요<br>아래에서 새 보상을 만들어 보세요</div>'
   } else if (S.rTab === 'ready') {
-    h += ready.length ? ready.map(r => `<div class="card reward unlocked"><div class="rw-top">${head(r)}</div>
-      <button class="btn rw-get" data-a="rewardDone" data-id="${r.id}">보상 받았어요</button>${foot(`${mdK(ymd(new Date(unlockedAt(r))))} 열림`, r)}</div>`).join('')
+    h += ready.length ? ready.map(r => coupon(r, 'ready', `<button class="btn rw-get" data-a="rewardDone" data-id="${r.id}">보상 받았어요</button>${foot(`${mdK(ymd(new Date(unlockedAt(r))))} 열림`, r)}`)).join('')
       : '<div class="empty">받을 보상이 없어요</div>'
   } else {
-    h += done.length ? `<div class="list">${done.map(r => `<div class="li rw-done"><span class="emo-sm">${esc(r.emoji)}</span><span class="grow">${esc(r.title)}<small>${rLabel(r)}</small></span>
-      <button class="link sm" data-a="rewardDone" data-id="${r.id}" aria-label="${esc(r.title)} 받지 않음으로 되돌리기"><b>${mdK(ymd(new Date(r.doneAt)))}</b></button></div>`).join('')}</div>
-      <p class="muted center gap">날짜를 누르면 받을 차례로 되돌릴 수 있어요</p>`
+    h += done.length ? done.map(r => coupon(r, 'done', `<div class="rw-foot"><button class="link sm" data-a="rewardDone" data-id="${r.id}" aria-label="${esc(r.title)} 받을 차례로 되돌리기">${mdK(ymd(new Date(r.doneAt)))} 받음</button></div>`)).join('')
+      + '<p class="muted center gap">날짜를 누르면 받을 차례로 되돌릴 수 있어요</p>'
       : '<div class="empty">아직 받은 보상이 없어요</div>'
   }
   return h + (S.rTab === 'locked' ? `<button class="btn gap" data-a="rewardNew">보상 만들기</button>` : '')
@@ -866,22 +883,6 @@ function ringStats(p, s) {
     .map((r, i) => [...r, tones(color(p))[i]])
 }
 
-// 시작 체중에서 목표 체중까지의 여정 위에 이번 기간을 표시해요
-function journey(pr, s, ac) {
-  if (s.last == null) return ''
-  const a = pr.startWeight, t = pr.targetWeight, vals = [a, t, s.first, s.last]
-  const lo = Math.min(...vals) - 0.6, hi = Math.max(...vals) + 0.6, W = 320, x = v => +(12 + ((hi - v) / (hi - lo)) * (W - 24)).toFixed(1)
-  let ticks = ''
-  for (let v = Math.ceil(lo * 2) / 2; v <= hi; v += 0.5) { const maj = v % 1 === 0; ticks += `<line x1="${x(v)}" x2="${x(v)}" y1="34" y2="${34 - (maj ? 12 : 6)}" stroke="var(--tick)" stroke-width="${maj ? 1.5 : 1}" opacity="${maj ? 0.9 : 0.5}"/>` }
-  return `<svg class="journey" viewBox="0 0 ${W} 74" aria-label="시작 ${a}kg, 목표 ${t}kg, 이번 기간 ${s.first}kg에서 ${s.last}kg">${ticks}
-    <line x1="${x(a)}" x2="${x(t)}" y1="44" y2="44" stroke="var(--tick)" stroke-opacity=".3" stroke-width="6" stroke-linecap="round"/>
-    <line x1="${x(a)}" x2="${x(s.last)}" y1="44" y2="44" stroke="${ac}" stroke-opacity=".35" stroke-width="6" stroke-linecap="round"/>
-    <line class="journey-now" x1="${x(s.first)}" x2="${x(s.last)}" y1="44" y2="44" stroke="${ac}" stroke-width="6" stroke-linecap="round" pathLength="1"/>
-    <circle cx="${x(t)}" cy="44" r="7" fill="var(--card)" stroke="var(--label)" stroke-width="2.5"/>
-    <circle cx="${x(s.last)}" cy="44" r="8" fill="${ac}" stroke="var(--card)" stroke-width="2.5"/>
-    <text x="${x(a)}" y="68" text-anchor="middle">시작 ${a}</text><text x="${x(t)}" y="68" text-anchor="middle" font-weight="700">목표 ${t}</text></svg>`
-}
-
 const headline = ch => (ch == null ? '이번 기간 기록이 없어요' : ch < 0 ? `${-ch}kg 감량 성공` : ch === 0 ? '체중 유지 성공' : `${ch}kg 늘었어요`)
 
 // 감량했을 때 한 번 터지는 축하 조각
@@ -896,12 +897,16 @@ function confetti() {
 
 function personReport(p) {
   const R = S.rep, s = stats(p, R.from, R.to), pr = prof(p), c = color(p), ac = accentOf(c), sel = s.selfies, rs = ringStats(p, s)
-  return `<section class="rep-hero solid" style="--hc:${ac};--hi:${ink(ac)}">${s.change < 0 ? confetti() : ''}
-    <div class="rep-kicker">${esc(nick(p))}의 ${esc(R.kicker)}</div>
-    <div class="rep-head">${headline(s.change)}</div>
-    <div class="rep-num">${countNum(s.change)}</div>
-    <div class="rep-sub">${s.pct != null ? `${sign(s.pct)}%, ` : ''}${s.total}일 동안</div>
-    ${journey(pr, s, 'var(--hi)')}</section>
+  const [h0, s0] = hsl(c), paperInk = `hsl(${h0},${Math.max(s0, 50)}%,36%)` // 영수증은 늘 흰 종이라 진한 색
+  const rec = new Set(recordDates(p)), end = R.to < today() ? R.to : today()
+  const bars = Array.from({ length: diffDays(R.from, R.to) + 1 }, (_, i) => addDays(R.from, i)).map(d => `<i class="${rec.has(d) ? 'on' : d > end ? 'off' : ''}"></i>`).join('')
+  const row = (k, v) => `<div class="rc-row"><span>${k}</span><i></i><b>${v}</b></div>`
+  return `<section class="receipt-wrap" style="--pi:${paperInk}">${s.change < 0 ? confetti() : ''}<div class="receipt">
+    <div class="rc-head"><b>이지 다이어트</b><span>${esc(nick(p))}의 다이어트 정산서</span><small>${esc(R.kicker)}, ${mdK(R.from)} ~ ${mdK(R.to)}</small></div>
+    <div class="rc-rows">${row('시작 체중', s.first != null ? `${s.first}kg` : '—')}${row('마지막 체중', s.last != null ? `${s.last}kg` : '—')}${row('기록한 날', `${s.recDays}/${s.total}일`)}${row('최장 연속', `${s.best}일`)}${row('목표 달성', `${s.goal ?? 0}%`)}${row('연 보상', `${s.rewards.length}개`)}</div>
+    <div class="rc-total"><span>${headline(s.change)}</span><b>${countNum(s.change)}</b></div>
+    <div class="rc-bar" aria-label="기간 중 기록한 날 ${s.recDays}일">${bars}</div>
+    <div class="rc-thanks">${esc(nick(other(p)))}${wa(nick(other(p)))} 함께한 ${s.total}일</div></div></section>
   <section class="card gap rings-card">${rings(rs)}
     <div class="ring-legend">${rs.map(([, k, v, col]) => `<div><i style="background:${col}"></i><span>${k}</span><b class="num">${v}</b></div>`).join('')}</div></section>
   ${sel.length >= 2 ? `<section class="card gap"><div class="ba">${thumb(sel[0], md(sel[0].date))}${thumb(sel.at(-1), md(sel.at(-1).date))}</div></section>` : ''}
