@@ -59,12 +59,8 @@ function paintColor(c) {
   for (const k in vars) document.documentElement.style.setProperty(k, vars[k])
 }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-// 화면 전환을 부드럽게(지원 브라우저만). 미지원이면 그냥 바로 바꿔요.
-function smooth(fn) {
-  if (!document.startViewTransition || reduced() || document.hidden) return fn()
-  const t = document.startViewTransition(fn)
-  for (const p of [t.ready, t.finished, t.updateCallbackDone]) p?.catch(() => {}) // 전환이 건너뛰어져도 화면은 바뀌어요. 에러만 조용히 무시.
-}
+// 화면이 바뀔 때: 화면 전체를 찍어 섞는 대신(폰에서 무거워 끊겼어요) 새 내용만 투명도·위치로 살짝 떠오르게
+const rise = el => { if (el && !reduced()) el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.32,.72,0,1)' }) }
 
 function streakInfo(dates) {
   const ds = [...new Set(dates)].sort()
@@ -182,7 +178,8 @@ function sheet(html, tall) {
     settleSegs(el)
     run(() => hydrate(el))
   }
-  wasOpen && !tall ? smooth(paint) : paint()
+  paint()
+  if (wasOpen) rise(el.querySelector('.panel'))
 }
 function closeSheet() {
   const el = $('#sheet')
@@ -198,11 +195,12 @@ document.addEventListener('touchstart', e => {
   if (!p || p.scrollTop > 0 || e.target.closest('input,textarea,select,.cmp,.hscroll,.strip')) return
   drag = { p, y: e.touches[0].clientY, dy: 0 }
 }, { passive: true })
+let dragRaf
 document.addEventListener('touchmove', e => {
   if (!drag) return
   drag.dy = Math.max(0, e.touches[0].clientY - drag.y)
-  drag.p.style.transition = 'none'
-  drag.p.style.transform = `translateY(${drag.dy}px)`
+  cancelAnimationFrame(dragRaf)
+  dragRaf = requestAnimationFrame(() => { if (!drag) return; drag.p.style.transition = 'none'; drag.p.style.transform = `translateY(${drag.dy}px)` })
 }, { passive: true })
 document.addEventListener('touchend', () => {
   if (!drag) return
@@ -290,11 +288,14 @@ const rLabel = r => (r.type === 'goal' ? '목표 체중 도달' : r.type === 'st
 
 async function checkRewards() {
   const me = S.me
+  let n = 0
   for (const r of all('reward')) {
     if ((r.scope === 'solo' && r.owner !== me) || r.unlocked?.[me] || !prog(r, me).met) continue
     await db.patch(r.id, d => ({ ...d, unlocked: { ...(d.unlocked || {}), [me]: Date.now() } }))
     toast(`${esc(r.emoji)} '${r.title}' 보상이 열렸어요`, 3500)
+    n++
   }
+  return n
 }
 
 const myKnock = () => all('knock').filter(k => k.from === S.me).sort((a, b) => a.at - b.at).at(-1)
@@ -472,7 +473,7 @@ async function obNextStep() {
 function enter(p) {
   S.me = p; S.screen = 'app'; S.view = null; S.pin = ''; S.fails = 0
   render()
-  run(async () => { await checkRewards(); render(false) })
+  run(async () => { if (await checkRewards()) render(false) })
 }
 
 function lock(p) {
@@ -1197,11 +1198,7 @@ const A = {
 }
 
 // 같은 화면 안에서 내용만 바꿀 때: 화면 전체를 찍는 전환 없이, 바뀐 부분만 살짝 떠오르게
-function swap() {
-  S.forceDraw = true
-  render(false)
-  if (!reduced()) $('#root main')?.animate([{ opacity: 0.35, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.32,.72,0,1)' })
-}
+const swap = () => render()
 
 // ---------- 탭 바 ----------
 function syncTabs() {
@@ -1248,7 +1245,8 @@ function render(animate = true, shake = false) {
     syncTabs()
     if (S.screen === 'app') { initRuler(); initCarousel(); run(() => hydrate($('#root'))) }
   }
-  animate ? smooth(paint) : paint()
+  paint()
+  if (animate) rise($('#root main') || $('#root').firstElementChild)
 }
 
 document.addEventListener('click', e => {

@@ -575,3 +575,8 @@ h1 { letter-spacing: -0.02em; } h2 { letter-spacing: -0.01em; }
 .counting, .counting * { text-shadow: none !important; }
 .confetti i { will-change: transform, opacity; }
 .rep-in .ring-arc, .chart.draw .line { will-change: stroke-dashoffset; }
+
+/* 시트는 한 장의 층으로 움직여요: 끌거나 닫힐 때 안의 그림자·그래프를 다시 그리지 않아요 */
+.panel { will-change: transform; contain: layout paint; }
+.backdrop { will-change: opacity; }
+#sheet.closing .panel { pointer-events: none; }
