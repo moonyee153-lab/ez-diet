@@ -7,9 +7,12 @@ create table if not exists public.items (
 );
 alter table public.items enable row level security;
 
--- 로그인한 정식 계정만 (익명 로그인 제외)
+-- 우리 커플 공용 계정 하나만 데이터에 접근할 수 있어요.
+-- ⚠️ 아래 'COUPLE_EMAIL@example.com'을 3단계에서 만들 커플 공용 이메일로 바꾼 뒤 실행하세요.
+--    (가입 막기를 깜빡해도 다른 계정은 아무것도 못 읽어요. 바꾸지 않으면 아무도 접근 못 해요.)
 create or replace function public.is_member() returns boolean language sql stable as $$
-  select auth.uid() is not null and coalesce((auth.jwt()->>'is_anonymous')::boolean, false) = false
+  select coalesce((auth.jwt()->>'is_anonymous')::boolean, false) = false
+     and lower(auth.jwt()->>'email') = lower('COUPLE_EMAIL@example.com')
 $$;
 
 drop policy if exists "members" on public.items;
