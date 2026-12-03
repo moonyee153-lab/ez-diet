@@ -448,3 +448,46 @@ select.input { padding-right: 30px; background-image: linear-gradient(45deg, tra
 .confetti i { position: absolute; top: -14px; left: var(--x); width: 7px; height: 12px; border-radius: 2px; background: var(--c); opacity: 0; font-style: normal;
   animation: fall 2.4s cubic-bezier(.25,.6,.4,1) var(--d) forwards; }
 @keyframes fall { 0% { opacity: 1; transform: translateY(0) rotate(var(--r)); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(var(--y)) rotate(calc(var(--r) + 540deg)); } }
+
+/* ================================================================
+   떠 있는 3D 느낌 (실험). 되돌리려면 index.html의 class="float-ui"만 지우면 돼요.
+   ================================================================ */
+.float-ui {
+  --lift: 0 1px 1px rgba(29,34,48,.04), 0 6px 14px -6px rgba(29,34,48,.12), 0 22px 44px -20px rgba(29,34,48,.22);
+  --lift-hi: 0 2px 2px rgba(29,34,48,.05), 0 12px 24px -8px rgba(29,34,48,.16), 0 34px 60px -24px rgba(29,34,48,.28);
+  --rim: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 .5px rgba(29,34,48,.05);
+}
+@media (prefers-color-scheme: dark) { :root.float-ui:not([data-theme="light"]) {
+  --lift: 0 1px 1px rgba(0,0,0,.4), 0 8px 18px -6px rgba(0,0,0,.55), 0 26px 50px -20px rgba(0,0,0,.7);
+  --lift-hi: 0 2px 2px rgba(0,0,0,.45), 0 14px 28px -8px rgba(0,0,0,.6), 0 38px 64px -24px rgba(0,0,0,.8);
+  --rim: inset 0 1px 0 rgba(255,255,255,.09), inset 0 0 0 .5px rgba(255,255,255,.05); } }
+:root.float-ui[data-theme="dark"] {
+  --lift: 0 1px 1px rgba(0,0,0,.4), 0 8px 18px -6px rgba(0,0,0,.55), 0 26px 50px -20px rgba(0,0,0,.7);
+  --lift-hi: 0 2px 2px rgba(0,0,0,.45), 0 14px 28px -8px rgba(0,0,0,.6), 0 38px 64px -24px rgba(0,0,0,.8);
+  --rim: inset 0 1px 0 rgba(255,255,255,.09), inset 0 0 0 .5px rgba(255,255,255,.05);
+}
+/* 카드들이 바닥에서 살짝 떠 있어요: 위쪽 가장자리에 빛, 아래로 부드러운 그림자 */
+.float-ui :is(.card, .list, .dd, .tile, .who button, .rs-half, .rep-hero, .banner, .offline) { box-shadow: var(--rim), var(--lift); }
+.float-ui .home-top { box-shadow: var(--rim), var(--lift); }
+.float-ui .dd.add { box-shadow: inset 0 0 0 1.5px var(--sep); }
+.float-ui .rs-seam { box-shadow: var(--rim), var(--lift-hi); }
+.float-ui .panel .card, .float-ui .panel .list { box-shadow: var(--rim), 0 1px 1px rgba(29,34,48,.04), 0 8px 20px -12px rgba(29,34,48,.16); }
+/* 누르면 바닥으로 살짝 내려앉아요 */
+.float-ui :is(button.card, .dd, .who button) { transition: transform .4s var(--ease), box-shadow .4s var(--ease); }
+.float-ui :is(button.card, .dd, .who button):active { transform: translateY(2px) scale(.985); box-shadow: var(--rim), 0 1px 2px rgba(29,34,48,.08), 0 4px 10px -6px rgba(29,34,48,.16); }
+@media (hover: hover) { .float-ui :is(button.card, .dd):hover { transform: translateY(-2px); box-shadow: var(--rim), var(--lift-hi); } }
+/* 버튼: 위는 밝고 아래는 깊은 입체, 내 색 그림자 */
+.float-ui .btn:not(.gray):not(.plain):not(.red) { box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -2px 0 rgba(0,0,0,.08), 0 10px 22px -10px var(--accent); }
+.float-ui .btn:not(.gray):not(.plain):not(.red):active { box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 4px 10px -6px var(--accent); }
+.float-ui :is(.btn.gray, .btn.plain, .btn.red) { box-shadow: var(--rim); }
+/* 입력칸은 살짝 파인 느낌 */
+.float-ui .input { box-shadow: inset 0 1px 2px rgba(29,34,48,.08); }
+.float-ui .input:focus { box-shadow: inset 0 1px 2px rgba(29,34,48,.08), 0 0 0 2px var(--blue); }
+/* 세그먼트·탭 바 렌즈를 조금 더 두툼하게 */
+.float-ui .seg { box-shadow: inset 0 1px 2px rgba(29,34,48,.08); }
+.float-ui .seg-lens > i { box-shadow: inset 0 1px 1px rgba(255,255,255,.9), 0 4px 10px -2px rgba(29,34,48,.18), 0 1px 2px rgba(29,34,48,.08); }
+.float-ui .tabs { box-shadow: var(--bar-shadow), 0 18px 40px -12px rgba(29,34,48,.3); }
+.float-ui .panel { box-shadow: 0 -10px 40px rgba(0,0,0,.12); }
+/* 아바타·사진 칸도 살짝 입체 */
+.float-ui .avatar { box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 4px 10px -4px rgba(29,34,48,.3); }
+.float-ui .cal button.rec span { box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 8px -4px var(--accent); }
